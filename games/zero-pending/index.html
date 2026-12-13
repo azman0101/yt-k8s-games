@@ -70,6 +70,14 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;color:#bc
   </div>
 </section>
 
+<section class="ov" id="fail" hidden>
+  <div class="card">
+    <h2 id="fTitle"></h2>
+    <p id="fMsg"></p>
+    <p class="src">Tu peux recommencer le niveau depuis le début, ou continuer : l'épreuve restera ratée.</p>
+    <div class="btns"><button class="btn ghost" id="fGo">Continuer</button><button class="btn" id="fRetry">Recommencer le niveau</button></div>
+  </div>
+</section>
 <section class="ov" id="end" hidden>
   <div class="card">
     <h2 id="eTitle"></h2>
@@ -168,8 +176,8 @@ const LEVELS = [
     waves: [
       { t: 1.5, pods: [P(0, 'batch', { u: 3.2 })], msg: 'Épreuve 1 : un Pod sans requests sature son Node. Touche le Pod rouge {} pour lui donner des requests.' },
       { t: 16, pods: [P(1, 'gpu-job', { sel: 'gpu' }), P(1, 'pg', { pv: 'b' })], msg: 'Épreuve 2 : deux Pods en Pending (nodeSelector gpu, volume en zone b). Un Node du groupe A les aiderait-il ?' },
-      { t: 20, pods: [], msg: 'Ils attendent depuis 4 s… tu n\'ajoutes vraiment pas de Node ?' },
-      { t: 25, pods: [], msg: 'Allez, un petit Node, ça ne coûte presque rien…' },
+      { t: 20, trial: 1, pods: [], msg: 'Ils attendent depuis 4 s… tu n\'ajoutes vraiment pas de Node ?' },
+      { t: 25, trial: 1, pods: [], msg: 'Allez, un petit Node, ça ne coûte presque rien…' },
       { t: 31, pods: [], msg: 'Épreuve 3 : un pic de 6 CPU arrive dans 9 s et un Node met 6 s à démarrer. Prépare la place avec la réserve.' },
       { t: 40, pods: rep(3, 2, 'api') },
       { t: 49, pods: [], msg: 'Épreuve 4 : gros pic. Le groupe est limité à 5 Nodes : relève le max quand tu l\'atteins.' },
@@ -479,6 +487,9 @@ function trialDone(id, ok, msg) {
   if (!st || st.ok != null || G.t < tr.t0 || G.t > tr.t1 + .01) return;
   st.started = true; st.ok = ok;
   G.verdict = { ok, title: tr.title, msg, t: G.t };
+  G.banner = null;
+  if (ok) { const c = LAY ? LAY.clus : null; if (c) for (let k = 0; k < 4; k++) burst(c.x + c.w * (.2 + k * .2), c.y + c.h / 2, k % 2 ? '#3ddc97' : '#ffd23f', 14); }
+  else if (!G.over) { G.paused = true; G.failPending = { title: tr.title, msg, i }; }
   if (ok) sfx.ready(); else { sfx.no(); G.shake = 10; }
   log(ok ? 'g' : 'e', `${ok ? '✓' : '✗'} Épreuve ${i + 1} : ${ok ? tr.ok : tr.ko}`);
 }
@@ -511,7 +522,7 @@ function step(dt) {
   for (const w of G.waves) if (!w.done && G.t >= w.t) {
     w.done = true;
     for (const sp of w.pods) addPod(sp);
-    if (w.msg) setBanner(w.msg);
+    if (w.msg && !(w.trial != null && G.tr && G.tr[w.trial].ok != null)) setBanner(w.msg);
     if (w.drift) {
       G.zones = w.drift;
       G.nodes.filter((n) => live(n) && !w.drift.includes(n.zone)).forEach((n) => { n.flag = 'drifted'; });
@@ -681,7 +692,12 @@ function layout() {
   const portrait = H > W * 1.05;
   const hud = portrait ? 96 : 60;
   let ctrl, areaW;
-  if (portrait) { const ch = clamp(H * .24, 160, 220); ctrl = { x: 8, y: H - ch - 8, w: W - 16, h: ch }; areaW = W; }
+  if (portrait) {
+    const lv = L();
+    const need = lv.mode === 'ca' ? 36 + 66 + 8 + (lv.reserve ? 46 : 0) + (lv.raiseMax && G.t >= lv.trials[3].t0 ? 48 : 0) + 22 : 36 + 26 + 38 + 14 + 2 * 46 + 6;
+    const ch = Math.min(Math.max(clamp(H * .24, 160, 220), need), H * .45);
+    ctrl = { x: 8, y: H - ch - 8, w: W - 16, h: ch }; areaW = W;
+  }
   else { const cw = clamp(W * .25, 220, 310); ctrl = { x: W - cw - 8, y: hud + 6, w: cw, h: H - hud - 14 }; areaW = W - cw - 8; }
   const pend = { x: 8, y: hud + 6, w: areaW - 16, h: clamp(H * .12, 66, 92) };
   const bottom = portrait ? ctrl.y - 6 : H - 8;
@@ -877,8 +893,8 @@ function draw(dt) {
     ls.forEach((l, j) => txt(l, clus.x + clus.w / 2, clus.y + 70 + j * 22, 17, COL.ok, 'center'));
   }
   // verdict d'une épreuve
-  if (G.verdict && G.t - G.verdict.t < 3) {
-    const a = Math.min(1, (3 - (G.t - G.verdict.t)) * 2), v = G.verdict;
+  if (G.verdict && G.t - G.verdict.t < 3.5) {
+    const a = Math.min(1, (3.5 - (G.t - G.verdict.t)) * 2), v = G.verdict;
     X.save(); X.globalAlpha = a;
     const bw = Math.min(clus.w - 20, 520), bx = clus.x + clus.w / 2 - bw / 2, by = clus.y + clus.h / 2 - 50;
     const ml = wrap(v.msg || (v.ok ? 'épreuve réussie' : 'épreuve ratée'), bw - 110, 15);
@@ -1112,7 +1128,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) setPa
 $('home').onclick = () => { if (G && !G.over) setPaused(true); showMenu(); };
 
 function showMenu() {
-  $('end').hidden = true; $('brief').hidden = true;
+  $('end').hidden = true; $('brief').hidden = true; $('fail').hidden = true;
   $('levels').innerHTML = LEVELS.map((l, i) => `<button class="lvb${l.mode === 'k' ? ' k' : ''}" data-lv="${i}"><span class="st">${'★'.repeat(save[i] || 0)}${'☆'.repeat(3 - (save[i] || 0))}</span><b>${i + 1}. ${esc(l.title)}</b><small>${l.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter'}</small></button>`).join('');
   $('menu').hidden = false;
 }
@@ -1134,9 +1150,22 @@ $('eMenu').onclick = showMenu;
 $('eRetry').onclick = () => openLevel(LV);
 $('eNext').onclick = () => openLevel(LV + 1);
 
+function checkFail() {
+  if (!G || !G.failPending || G.over) return;
+  if (G.failT == null) G.failT = performance.now();
+  if (performance.now() - G.failT < 1200) return; // laisser voir le ✗
+  const f = G.failPending; G.failPending = null; G.failT = null;
+  const tr = L().trials[f.i];
+  $('fTitle').textContent = `✗ Épreuve ${f.i + 1} ratée : ${tr.title}`;
+  $('fMsg').textContent = `${f.msg} ${tr.ko}`;
+  $('fail').hidden = false;
+  setTimeout(() => $('fRetry').focus(), 50);
+}
+$('fGo').onclick = () => { $('fail').hidden = true; if (G) { G.paused = false; $('pause').textContent = '⏸'; } };
+$('fRetry').onclick = () => { $('fail').hidden = true; openLevel(LV); };
 function frame(ts) {
   const dt = Math.min(.1, (ts - last) / 1000 || 0); last = ts;
-  if (G) { step(dt); draw(G.paused ? 0 : dt); }
+  if (G) { step(dt); draw(G.paused && !G.failPending ? 0 : dt); checkFail(); }
   else { X.fillStyle = '#070d1f'; X.fillRect(0, 0, W, H); }
   requestAnimationFrame(frame);
 }
