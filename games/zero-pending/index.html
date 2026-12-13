@@ -97,7 +97,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- réglages ----------
 const UNNEEDED = 6;        // secondes de jeu = 10 min (--scale-down-unneeded-time)
 const DRAIN = 1.2;         // durée du drain
-const SLO_RATE = 1.1;      // SLO perdu par seconde et par Pod en Pending
+const SLO_RATE = 0.7;
+const SLO_MIN = 50;      // sous ce SLO, le niveau est perdu      // SLO perdu par seconde et par Pod en Pending
 const IMPOSSIBLE_TTL = 14; // un Pod qu'aucun Node ne résout est corrigé par l'équipe après ce délai
 const price = (cpu) => (cpu + 2) * 0.01; // €/s : proportionnel au CPU + coût fixe par Node
 const BLOCK = {
@@ -155,7 +156,7 @@ const LEVELS = [
     src: ['faqUp', 'faqExp'],
   },
   {
-    title: 'Pièges du scale-up', mode: 'ca', dur: 66, budget: 0, goal: 0, boot: 6, reserve: true, fixReq: true, raiseMax: 7, overRate: 4, peakAt: 40,
+    title: 'Pièges du scale-up', mode: 'ca', dur: 66, budget: 0, goal: 0, boot: 6, reserve: true, fixReq: true, raiseMax: 7, overRate: 2.5, peakAt: 40,
     groups: [{ id: 'A', cpu: 4, zone: 'a', min: 1, max: 5 }],
     start: [{ g: 'A', pods: [P(2, 'web'), P(1, 'web')] }, { g: 'A', pods: [P(2, 'api'), P(1, 'api')] }, { g: 'A', pods: [P(2, 'api')] }],
     trials: [
@@ -558,7 +559,8 @@ function step(dt) {
   G.cost += G.nodes.filter(live).reduce((a, n) => a + price(n.cpu), 0) * dt;
   G.stats.peak = Math.max(G.stats.peak, G.nodes.filter(live).length);
   if (G.nodes.some((n) => live(n) && n.flag)) G.stats.flagSec += dt;
-  if (G.slo <= 0) return finish(false, 'Le SLO est à zéro : trop de Pods sont restés en Pending trop longtemps.');
+  G.minSlo = Math.min(G.minSlo ?? 100, G.slo);
+  if (G.slo < SLO_MIN) return finish(false, `SLO sous ${SLO_MIN} % : trop de Pods sont restés en Pending trop longtemps.`);
   if (G.cost >= lv.budget) return finish(false, 'Budget cloud épuisé : trop de Nodes, ou des Nodes trop gros, sont restés allumés.');
   if (G.t >= lv.dur) return finish(true);
 }
@@ -570,7 +572,7 @@ function stars() {
     return n === lv.trials.length && G.cost <= lv.goal ? 3 : n >= lv.trials.length - 1 ? 2 : 1;
   }
   let k = 1;
-  if (G.slo >= 70) k = 2;
+  if (G.slo >= 80) k = 2;
   if (k === 2 && G.cost <= lv.goal && s.useless === 0 && !G.nodes.some((n) => live(n) && n.flag)) k = 3;
   return k;
 }
@@ -602,7 +604,7 @@ function finish(win, why) {
 }
 function starHelp(k) {
   const lv = L();
-  if (k === 1) return 'Pour ★★ : finir avec un SLO d\'au moins 70 %.';
+  if (k === 1) return 'Pour ★★ : finir avec un SLO d\'au moins 80 %.';
   const miss = [];
   if (G.cost > lv.goal) miss.push(`un coût ≤ ${fmt(lv.goal)} €`);
   if (G.stats.useless) miss.push('aucun Node inutile');
@@ -727,9 +729,10 @@ function drawIcon(img, x, y, s, alpha = 1, grey = false) {
   X.save(); X.globalAlpha *= alpha; if (grey) X.filter = 'grayscale(1) brightness(.8)';
   X.drawImage(img, x - s / 2, y - s / 2, s, s); X.restore();
 }
-function gauge(x, y, w, h, v, label, val, color) {
+function gauge(x, y, w, h, v, label, val, color, mark) {
   rr(x, y, w, h, h / 2); X.fillStyle = '#ffffff14'; X.fill();
   if (v > 0) { rr(x, y, Math.max(h, w * clamp(v, 0, 1)), h, h / 2); X.fillStyle = color; X.fill(); }
+  if (mark) { X.fillStyle = COL.bad; X.fillRect(x + w * mark - 1.5, y - 3, 3, h + 6); }
   X.save(); X.shadowColor = '#000'; X.shadowBlur = 3;
   txt(label, x + 8, y + h / 2, 12, '#fff', 'left', 700);
   txt(val, x + w - 8, y + h / 2, 12, '#fff', 'right', 700); X.restore();
@@ -769,7 +772,7 @@ function draw(dt) {
     txt(fit(subtitle(lv), W - rightRoom - 12, 12, 500), 12, 42, 12, lv.trials ? COL.warn : COL.mute, 'left', 500);
     const gw = (W - 24 - 16) / 3;
     gauge(12, 62, gw, 22, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
-    gauge(20 + gw, 62, gw, 22, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 35 ? COL.bad : G.slo < 70 ? COL.warn : COL.ok);
+    gauge(20 + gw, 62, gw, 22, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 60 ? COL.bad : G.slo < 80 ? COL.warn : COL.ok, .5);
     gauge(28 + gw * 2, 62, gw, 22, 1 - G.cost / lv.budget, '€', `${fmt(G.cost, 0)}/${lv.budget}`, COL.warn);
   } else {
     const tw = clamp(W * .26, 190, 330);
@@ -777,7 +780,7 @@ function draw(dt) {
     txt(fit(subtitle(lv), tw, 12, 500), 12, 44, 12, lv.trials ? COL.warn : COL.mute, 'left', 500);
     const gx = tw + 24, gw = (W - gx - rightRoom - 16) / 3;
     gauge(gx, 18, gw, 24, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
-    gauge(gx + gw + 8, 18, gw, 24, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 35 ? COL.bad : G.slo < 70 ? COL.warn : COL.ok);
+    gauge(gx + gw + 8, 18, gw, 24, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 60 ? COL.bad : G.slo < 80 ? COL.warn : COL.ok, .5);
     gauge(gx + 2 * (gw + 8), 18, gw, 24, 1 - G.cost / lv.budget, 'budget €', `${fmt(G.cost, 1)} / ${lv.budget}`, COL.warn);
   }
 
@@ -1096,7 +1099,7 @@ function openLevel(i) {
   $('menu').hidden = true; $('end').hidden = true;
   $('bTitle').textContent = `${i + 1}. ${lv.title}`;
   $('bBody').innerHTML = BRIEF[i].map((b) => `<li>${b}</li>`).join('');
-  $('bStars').innerHTML = `★ tenir ${lv.dur} s · ★★ SLO ≥ 70 % · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', plus aucun Node orange' : ''}`;
+  $('bStars').innerHTML = `★ tenir ${lv.dur} s · ★★ SLO ≥ 80 % (sous 50 % : perdu) · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', plus aucun Node orange' : ''}`;
   $('brief').hidden = false;
   setTimeout(() => $('bGo').focus(), 50);
 }
