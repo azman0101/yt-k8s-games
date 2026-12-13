@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zéro Pending</title>
+<meta name="claude:search" content="Mini-jeu de gestion en temps réel sur Kubernetes, en français. Le joueur est le Node autoscaler : il ajoute des Nodes pour les Pods en Pending et retire les Nodes sous-utilisés, avec Cluster Autoscaler puis Karpenter, sur six niveaux. Décor sombre de cluster, icônes Kubernetes, jauges SLO et budget cloud.">
 <meta name="description" content="Mini-jeu Kubernetes en français : tu es le Node autoscaler. Ajoute des Nodes pour les Pods en Pending, retire ceux dont les Pods tiennent ailleurs, avec Cluster Autoscaler puis Karpenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
@@ -409,7 +410,8 @@ $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '�
 
 // ---------- état ----------
 let G = null, LV = 0, last = 0;
-const save = JSON.parse(localStorage.getItem('zero-pending') || '{}');
+let save = {};
+try { save = JSON.parse(localStorage.getItem('zero-pending') || '{}') || {}; } catch { save = {}; }
 const L = () => LEVELS[LV];
 
 function newGame(i) {
@@ -703,7 +705,7 @@ function stars() {
 function finish(win, why) {
   G.over = true;
   const lv = L(), s = G.stats, k = win ? stars() : 0;
-  if (win) { save[LV] = Math.max(save[LV] || 0, k); localStorage.setItem('zero-pending', JSON.stringify(save)); sfx.win(); } else sfx.lose();
+  if (win) { save[LV] = Math.max(save[LV] || 0, k); try { localStorage.setItem('zero-pending', JSON.stringify(save)); } catch { /* stockage indisponible */ } sfx.win(); } else sfx.lose();
   $('eTitle').textContent = win ? `Niveau ${LV + 1} réussi` : `Niveau ${LV + 1} perdu`;
   $('eStars').textContent = win ? '★'.repeat(k) + '☆'.repeat(3 - k) : '☆☆☆';
   $('eWhy').innerHTML = win ? (k === 3 ? 'Sans faute : Pods servis, facture tenue.' : starHelp(k)) : esc(why);
