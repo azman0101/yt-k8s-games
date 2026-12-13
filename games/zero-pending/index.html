@@ -2,204 +2,69 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Zéro Pending</title>
-<meta name="claude:search" content="Mini-jeu de gestion en temps réel sur Kubernetes, en français. Le joueur est le Node autoscaler : il ajoute des Nodes pour les Pods en Pending et retire les Nodes sous-utilisés, avec Cluster Autoscaler puis Karpenter, sur six niveaux. Décor sombre de cluster, icônes Kubernetes, jauges SLO et budget cloud.">
+<meta name="claude:search" content="Mini-jeu d'arcade en temps réel sur Kubernetes, en français. Le joueur est le Node autoscaler : il fait apparaître des Nodes pour accueillir les Pods en Pending et retire les Nodes sous-utilisés, avec Cluster Autoscaler puis Karpenter, sur six niveaux. Décor sombre de cluster, icônes Kubernetes, jauges SLO et budget cloud.">
 <meta name="description" content="Mini-jeu Kubernetes en français : tu es le Node autoscaler. Ajoute des Nodes pour les Pods en Pending, retire ceux dont les Pods tiennent ailleurs, avec Cluster Autoscaler puis Karpenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--blue:#326ce5;--ink:#e8eefc;--bg:#070d1f;--panel:#0c1838;--line:#1f3470;--mute:#9fb4e8;--ok:#3ddc97;--warn:#ffd23f;--bad:#ff5470;--orange:#ff9f1c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root{--blue:#326ce5;--ink:#e8eefc;--bg:#070d1f}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Chakra Petch',system-ui,sans-serif}
-body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-button{font:inherit;color:inherit;cursor:pointer}
-img{display:block}
-code,.mono{font-family:var(--mono)}
-
-/* HUD */
-#hud{display:flex;align-items:center;gap:14px;padding:8px 12px;border-bottom:1px solid var(--line);background:#0a1430;flex-wrap:wrap}
-#hud .lv{font-weight:700;font-size:18px;white-space:nowrap}
-#hud .lv small{display:block;font-size:12px;color:var(--mute);font-weight:500}
-.gauge{flex:1;min-width:120px;max-width:260px}
-.gauge span{font-size:12px;color:var(--mute);display:flex;justify-content:space-between}
-.gauge div{height:10px;border-radius:6px;background:#ffffff14;overflow:hidden}
-.gauge i{display:block;height:100%;width:100%;border-radius:6px;transition:width .2s}
-#gTime i{background:var(--blue)}#gSlo i{background:var(--ok)}#gCost i{background:var(--warn)}
-.hbtn{background:#132559;border:1px solid var(--blue);border-radius:10px;min-width:40px;height:40px;font-size:18px}
-.hbtn:focus-visible,.btn:focus-visible,.act:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
-
-/* zone de jeu */
-#game{flex:1;display:grid;grid-template-columns:230px 1fr 320px;grid-template-rows:1fr auto;gap:10px;padding:10px;min-height:0}
-.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;overflow:auto;min-height:0}
-.box h3{font-size:15px;display:flex;align-items:center;gap:6px;margin-bottom:8px;color:#fff}
-.box h3 img{width:22px;height:22px}
-#pending{grid-row:1}
-#clusterBox{grid-row:1;position:relative;display:flex;flex-direction:column}
-#panel{grid-row:1}
-#log{grid-column:1/-1;font:12.5px/1.45 var(--mono);color:#c9d6f5;max-height:96px;overflow:hidden;padding:6px 10px}
-#log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#log .w{color:var(--warn)}#log .e{color:var(--bad)}#log .n{color:var(--mute)}#log .g{color:var(--ok)}
-
-/* Pods en attente */
-#pend{display:flex;flex-direction:column;gap:6px}
-.pchip{display:flex;gap:6px;align-items:center;border:2px dashed #7f8aa6;border-radius:10px;padding:5px 7px;background:#ffffff08;animation:pop .25s ease-out}
-.pchip img{width:26px;height:26px;filter:grayscale(1) opacity(.65)}
-.pchip b{font-size:13px;display:block}
-.pchip small{display:block;font-size:11px;color:var(--mute);line-height:1.25}
-.pchip .r{margin-left:auto;font:700 13px var(--mono);color:#fff;white-space:nowrap}
-.pchip.res{border-color:#4b5675;opacity:.75}
-.pchip.imp{border-color:var(--orange)}
-.pchip.cov{border-color:var(--blue)}
-.tag{display:inline-block;font:11px var(--mono);padding:0 5px;border-radius:5px;background:#ffffff18;margin:1px 2px 0 0;color:#fff}
-.tag.o{background:#ff9f1c33;color:#ffc46b}.tag.r{background:#ff547033;color:#ff9aa9}.tag.b{background:#326ce544;color:#bcd0ff}.tag.g{background:#3ddc9733;color:#9ff0c9}
-.empty{color:var(--mute);font-size:13px}
-
-/* Nodes */
-#banner{min-height:24px;font-size:15px;color:var(--warn);margin-bottom:6px}
-#cluster{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start}
-.node{--b:150px;--k:8px;width:min(100%,calc(var(--b) + var(--c) * var(--k)));border:2px solid var(--blue);border-radius:12px;background:#0f2257;padding:6px;cursor:pointer;position:relative;transition:border-color .2s,opacity .3s;animation:pop .3s ease-out}
-.node:hover{background:#13296a}
-.node .nh{display:flex;align-items:center;gap:4px;font-size:12px}
-.node .nh img{width:24px;height:24px}
-.node .nh b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.node .nh .cpu{margin-left:auto;font:700 12px var(--mono);white-space:nowrap}
-.node .meta{font-size:11px;color:var(--mute);margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{display:flex;height:38px;border-radius:7px;background:repeating-linear-gradient(90deg,#ffffff10 0 1px,transparent 1px var(--cell));overflow:hidden;border:1px solid #ffffff22}
-.seg{display:flex;align-items:center;justify-content:center;gap:2px;background:var(--blue);border-right:1px solid #0f2257;font:700 11px var(--mono);color:#fff;overflow:hidden;animation:grow .3s ease-out;position:relative}
-.seg img{width:18px;height:18px;flex:none}
-.seg.res{background:repeating-linear-gradient(45deg,#4b5675 0 5px,#3a4360 5px 10px)}
-.seg.lock::after{content:'🔒';position:absolute;top:-2px;right:1px;font-size:10px}
-.zero{display:flex;flex-wrap:wrap;gap:3px;min-height:0;margin-bottom:3px}
-.zpod{font:11px var(--mono);background:#ff547044;border:1px solid var(--bad);border-radius:6px;padding:1px 5px;cursor:pointer}
-.use{height:6px;margin-top:4px;border-radius:4px;background:#ffffff14;overflow:hidden}
-.use i{display:block;height:100%;background:var(--ok)}
-.node .st{font-size:11px;margin-top:4px;min-height:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.node.boot{border-style:dashed;border-color:#7f8aa6;background:#0c1a44}
-.node.boot .nh img{opacity:.5}
-.node.drain{opacity:.55;border-color:var(--mute)}
-.node.over{border-color:var(--bad);box-shadow:0 0 14px #ff547088}
-.node.over .use i{background:var(--bad)}
-.node.flag{border-color:var(--orange);box-shadow:0 0 12px #ff9f1c66}
-.node.cand{border-color:var(--ok)}
-.node.sel{outline:3px solid var(--warn);outline-offset:2px}
-.node.shake{animation:shake .35s}
-.prog{display:flex;height:6px;gap:2px;margin-top:4px}
-.prog i{flex:var(--f);background:#ffffff18;border-radius:3px;overflow:hidden;position:relative}
-.prog i b{position:absolute;inset:0;width:0;background:var(--warn)}
-.timer{height:4px;margin-top:3px;background:#ffffff14;border-radius:3px;overflow:hidden}
-.timer i{display:block;height:100%;background:var(--ok)}
-
-/* panneau autoscaler */
-.grp{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;background:#0f2257}
-.grp.best{border-color:var(--ok)}
-.grp .row{display:flex;align-items:center;gap:6px;justify-content:space-between;font-size:13px}
-.grp .sim{font-size:12px;margin:4px 0;color:var(--mute)}
-.act{background:var(--blue);border:0;border-radius:10px;padding:7px 12px;font-weight:700;color:#fff;min-height:38px;box-shadow:0 3px 0 #1d3f8a}
-.act:active{transform:translateY(2px);box-shadow:0 1px 0 #1d3f8a}
-.act[disabled]{background:#2a3555;box-shadow:none;color:#8792b0;cursor:not-allowed}
-.act.ghost{background:#132559;border:1px solid var(--blue);box-shadow:none}
-.act.hot{box-shadow:0 0 0 2px var(--ok),0 3px 0 #1d3f8a}
-.minis{display:flex;gap:2px;flex-wrap:wrap;margin:4px 0}
-.minis img{width:16px;height:16px}.minis img.b{opacity:.4}
-.yaml{font:12px/1.45 var(--mono);background:#060c1d;border-radius:10px;padding:8px;margin-bottom:8px;white-space:pre;overflow:auto;color:#c9d6f5}
-.yaml .k{color:#8fb0ff}.yaml .chg{background:#ff9f1c44;color:#ffd18a}
-.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin:6px 0}
-.sizes .act{padding:5px 6px;font-size:13px;line-height:1.15}
-.sizes .act small{display:block;font-weight:500;font-size:11px;opacity:.85}
-.hint{font-size:12.5px;color:var(--mute);line-height:1.35;margin:4px 0}
-.hint b{color:#fff}
-.sep{border-top:1px solid var(--line);margin:8px 0}
-.zbtn{display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0}
-.zbtn .act{padding:4px 12px;min-height:32px}
-
-/* overlays */
-.ov{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#0b1a44ee,#040814f7);z-index:10;padding:14px;overflow:auto}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Chakra Petch',system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0}
+.hb{position:fixed;z-index:3;top:8px;background:#0f2257;border:1px solid #326ce5;color:#fff;border-radius:10px;width:40px;height:40px;font-size:18px;cursor:pointer}
+#mute{right:10px}#pause{right:56px}#home{right:102px}
+.hb:focus-visible,.btn:focus-visible,.lvb:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#0b1a44ee,#040814f7);z-index:4;padding:12px}
 .ov[hidden]{display:none}
-.card{max-width:640px;width:100%;border:2px solid var(--blue);border-radius:18px;padding:20px;background:linear-gradient(#0f2257,#0a1534);box-shadow:0 0 40px #326ce566}
-.card h1{font-size:clamp(30px,7vw,50px);line-height:1.05;color:#fff;text-shadow:0 0 18px #326ce5;text-align:center}
-.card h2{font-size:clamp(22px,5vw,32px);color:#fff;margin-bottom:6px}
-.card p{line-height:1.45;margin:8px 0;color:#c9d6f5}
-.card ul{padding-left:18px;margin:8px 0;line-height:1.45;color:#c9d6f5}
-.card li{margin:3px 0}
+.card{max-width:600px;width:100%;max-height:calc(100dvh - 24px);overflow:auto;text-align:center;border:2px solid #326ce5;border-radius:18px;padding:18px;background:linear-gradient(#0f2257,#0a1534);box-shadow:0 0 40px #326ce566,inset 0 0 30px #326ce522}
+.logo{display:flex;justify-content:center;gap:8px}.logo img{width:52px;height:52px}
+h1{font-size:clamp(32px,7vw,52px);line-height:1.05;color:#fff;text-shadow:0 0 18px #326ce5;margin:6px 0}
+h2{font-size:clamp(24px,5vw,36px);color:#fff;margin:2px 0 8px}
+.card p{font-size:clamp(15px,2.3vw,17px);line-height:1.4;margin:8px 0;color:#c9d6f5}
+.card ul{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px;text-align:left;font-size:clamp(14px,2.2vw,16px)}
+.card li{background:#ffffff0d;border-radius:10px;padding:6px 10px;color:#c9d6f5}
 .card b{color:#fff}
-.logo{display:flex;justify-content:center;gap:8px;margin-bottom:6px}.logo img{width:54px;height:54px}
-.btn{font:700 19px 'Chakra Petch',system-ui;color:#fff;background:var(--blue);border:0;border-radius:12px;padding:11px 26px;cursor:pointer;box-shadow:0 4px 0 #1d3f8a,0 0 20px #326ce588;min-height:48px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;color:#bcd0ff}
+.btn{font:700 clamp(18px,3vw,21px) 'Chakra Petch',system-ui;color:#fff;background:#326ce5;border:0;border-radius:12px;padding:11px 26px;cursor:pointer;box-shadow:0 4px 0 #1d3f8a,0 0 20px #326ce588;min-height:48px}
 .btn.ghost{background:#132559;box-shadow:0 4px 0 #0b1a44}
-.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
-.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px}
-.lvb{text-align:left;border:1px solid var(--blue);background:#0f2257;border-radius:12px;padding:9px 10px;min-height:64px}
-.lvb:hover,.lvb:focus-visible{background:#163070;outline:2px solid var(--warn)}
-.lvb b{display:block;font-size:15px}.lvb small{color:var(--mute);font-size:12px}
-.lvb .stars{float:right;color:var(--warn);letter-spacing:1px}
-.lvb.mode-k{border-color:#7b5cff}
-.big{font-size:40px;color:var(--warn);text-align:center;letter-spacing:4px}
-.stats{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px;margin:8px 0;color:#c9d6f5}
+.btn:active{transform:translateY(3px)}
+.btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:10px}
+.lvb{font:inherit;color:#fff;text-align:left;border:1px solid #326ce5;background:#0f2257;border-radius:12px;padding:8px 10px;min-height:58px;cursor:pointer}
+.lvb:hover{background:#163070}
+.lvb b{display:block;font-size:15px}.lvb small{color:#9fb4e8;font-size:12px}
+.lvb .st{float:right;color:#ffd23f}
+.lvb.k{border-color:#7b5cff}
+.big{font-size:clamp(34px,8vw,54px);font-weight:700;color:#ffd23f;letter-spacing:4px}
+.stats{display:grid;grid-template-columns:1fr auto;gap:2px 14px;font-size:15px;margin:8px auto;max-width:380px;text-align:left;color:#c9d6f5}
 .stats b{text-align:right}
-.src{font-size:12px!important;opacity:.8}
-.src a,.card .src a{color:#9fb4e8}
-.float{position:fixed;z-index:5;pointer-events:none;font:700 14px 'Chakra Petch',system-ui;text-shadow:0 2px 4px #000;animation:up 1.6s ease-out forwards;white-space:nowrap}
-
-@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
-@keyframes grow{from{transform:scaleX(0)}to{transform:none}}
-@keyframes up{0%{transform:translate(-50%,0);opacity:1}100%{transform:translate(-50%,-46px);opacity:0}}
-@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
-
-@media (max-width:980px){
-  body{height:auto;min-height:100dvh;overflow:auto}
-  #game{grid-template-columns:1fr;grid-template-rows:auto}
-  #pending,#clusterBox,#panel{grid-row:auto}
-  #pend{flex-direction:row;overflow-x:auto;padding-bottom:4px}
-  .pchip{flex:none}
-  #log{grid-column:auto}
-  .node{--b:118px;--k:6px}
-}
+.src{font-size:12px!important;opacity:.75}
+.src a{color:#9fb4e8}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
-<header id="hud">
-  <div class="lv" id="lvName">Zéro Pending<small>Node autoscaling</small></div>
-  <div class="gauge" id="gTime"><span><em>Temps</em><em id="tTime"></em></span><div><i></i></div></div>
-  <div class="gauge" id="gSlo" title="Baisse tant que des Pods restent en Pending"><span><em>SLO</em><em id="tSlo"></em></span><div><i></i></div></div>
-  <div class="gauge" id="gCost" title="Coût des Nodes, facturé tant qu'ils existent"><span><em>Budget cloud</em><em id="tCost"></em></span><div><i></i></div></div>
-  <button class="hbtn" id="pause" aria-label="Pause">⏸</button>
-  <button class="hbtn" id="mute" aria-label="Son">🔊</button>
-  <button class="hbtn" id="home" aria-label="Menu">☰</button>
-</header>
-<main id="game">
-  <section class="box" id="pending" aria-label="Pods en attente">
-    <h3><img data-icon="pod" alt="">Pods Pending <span id="pCount" class="tag">0</span></h3>
-    <div id="pend"></div>
-  </section>
-  <section class="box" id="clusterBox" aria-label="Cluster">
-    <h3><img data-icon="node" alt="">Cluster <span id="nCount" class="tag">0 Node</span><span id="cpuTot" class="tag"></span></h3>
-    <div id="banner" role="status"></div>
-    <div id="cluster"></div>
-  </section>
-  <section class="box" id="panel" aria-label="Autoscaler"></section>
-  <section class="box" id="log" aria-live="off"></section>
-</main>
+<canvas id="c"></canvas>
+<button class="hb" id="home" aria-label="Menu">☰</button>
+<button class="hb" id="pause" aria-label="Pause">⏸</button>
+<button class="hb" id="mute" aria-label="Son">🔊</button>
 
 <section class="ov" id="menu">
   <div class="card">
     <div class="logo"><img data-icon="node" alt=""><img data-icon="pod" alt=""><img data-icon="sched" alt=""></div>
     <h1>Zéro Pending</h1>
-    <p>Tu es le <b>Node autoscaler</b>. Le scheduler place les Pods tout seul ; toi, tu décides quand <b>ajouter</b> un Node (des Pods restent en <code>Pending</code>) et quand en <b>retirer</b> un (ses Pods tiennent ailleurs). Comme les vrais autoscalers, tu raisonnes sur les <b>requests</b>, pas sur la consommation réelle.</p>
-    <ul>
-      <li>Niveaux 1 à 4 : <b>Cluster Autoscaler</b>, des node groups fixés à l'avance.</li>
-      <li>Niveaux 5 et 6 : <b>Karpenter</b>, une NodePool et des machines taillées sur mesure.</li>
-      <li>Des Pods en Pending font baisser le <b>SLO</b> ; chaque Node coûte tant qu'il existe.</li>
-    </ul>
+    <p>Tu es le <b>Node autoscaler</b>. Des Pods restent en <b>Pending</b> : fais apparaître des Nodes. Des Nodes se vident : supprime-les. Tu comptes en <b>requests</b>, comme les vrais autoscalers.</p>
     <div class="levels" id="levels"></div>
-    <p class="src">Temps accéléré. Simplifications : un « CPU » par case, prix proportionnel au CPU du Node plus un coût fixe par Node. Accompagne l'épisode 17 de la série Kubernetes en français. Icônes : <a href="https://github.com/kubernetes/community/tree/master/icons" target="_blank" rel="noopener">kubernetes/community</a>, CC BY 4.0.</p>
+    <p class="src">Temps accéléré, prix simplifié. Épisode 17 de la série Kubernetes en français. Icônes : <a href="https://github.com/kubernetes/community/tree/master/icons" target="_blank" rel="noopener">kubernetes/community</a>, CC BY 4.0.</p>
   </div>
 </section>
 
 <section class="ov" id="brief" hidden>
   <div class="card">
     <h2 id="bTitle"></h2>
-    <div id="bBody"></div>
+    <ul id="bBody"></ul>
     <p class="src" id="bStars"></p>
     <div class="btns"><button class="btn ghost" id="bBack">Menu</button><button class="btn" id="bGo">C'est parti</button></div>
   </div>
@@ -211,7 +76,7 @@ code,.mono{font-family:var(--mono)}
     <div class="big" id="eStars"></div>
     <p id="eWhy"></p>
     <div class="stats" id="eStats"></div>
-    <div id="eLesson"></div>
+    <p id="eLesson"></p>
     <p class="src" id="eSrc"></p>
     <div class="btns"><button class="btn ghost" id="eMenu">Menu</button><button class="btn ghost" id="eRetry">Rejouer</button><button class="btn" id="eNext">Niveau suivant</button></div>
   </div>
@@ -220,11 +85,14 @@ code,.mono{font-family:var(--mono)}
 <script>
 const ICON = {"pod":"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iCiAgIHhtbG5zOmNjPSJodHRwOi8vY3JlYXRpdmVjb21tb25zLm9yZy9ucyMiCiAgIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB3aWR0aD0iMTguMDM1MzM0bW0iCiAgIGhlaWdodD0iMTcuNTAwMzc4bW0iCiAgIHZpZXdCb3g9IjAgMCAxOC4wMzUzMzQgMTcuNTAwMzc4IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxMzgyNiIKICAgaW5rc2NhcGU6dmVyc2lvbj0iMC45MSByMTM3MjUiCiAgIHNvZGlwb2RpOmRvY25hbWU9InBvZC5zdmciPgogIDxkZWZzCiAgICAgaWQ9ImRlZnMxMzgyMCIgLz4KICA8c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9ImJhc2UiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjNjY2NjY2IgogICAgIGJvcmRlcm9wYWNpdHk9IjEuMCIKICAgICBpbmtzY2FwZTpwYWdlb3BhY2l0eT0iMC4wIgogICAgIGlua3NjYXBlOnBhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6em9vbT0iOCIKICAgICBpbmtzY2FwZTpjeD0iLTIuMDkwMDA0IgogICAgIGlua3NjYXBlOmN5PSIzMy43NTIyMzkiCiAgICAgaW5rc2NhcGU6ZG9jdW1lbnQtdW5pdHM9Im1tIgogICAgIGlua3NjYXBlOmN1cnJlbnQtbGF5ZXI9ImxheWVyMSIKICAgICBzaG93Z3JpZD0iZmFsc2UiCiAgICAgaW5rc2NhcGU6d2luZG93LXdpZHRoPSIxNDQwIgogICAgIGlua3NjYXBlOndpbmRvdy1oZWlnaHQ9Ijc3NSIKICAgICBpbmtzY2FwZTp3aW5kb3cteD0iMCIKICAgICBpbmtzY2FwZTp3aW5kb3cteT0iMSIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIxIgogICAgIGZpdC1tYXJnaW4tdG9wPSIwIgogICAgIGZpdC1tYXJnaW4tbGVmdD0iMCIKICAgICBmaXQtbWFyZ2luLXJpZ2h0PSIwIgogICAgIGZpdC1tYXJnaW4tYm90dG9tPSIwIiAvPgogIDxtZXRhZGF0YQogICAgIGlkPSJtZXRhZGF0YTEzODIzIj4KICAgIDxyZGY6UkRGPgogICAgICA8Y2M6V29yawogICAgICAgICByZGY6YWJvdXQ9IiI+CiAgICAgICAgPGRjOmZvcm1hdD5pbWFnZS9zdmcreG1sPC9kYzpmb3JtYXQ+CiAgICAgICAgPGRjOnR5cGUKICAgICAgICAgICByZGY6cmVzb3VyY2U9Imh0dHA6Ly9wdXJsLm9yZy9kYy9kY21pdHlwZS9TdGlsbEltYWdlIiAvPgogICAgICAgIDxkYzp0aXRsZSAvPgogICAgICA8L2NjOldvcms+CiAgICA8L3JkZjpSREY+CiAgPC9tZXRhZGF0YT4KICA8ZwogICAgIGlua3NjYXBlOmxhYmVsPSJDYWxxdWUgMSIKICAgICBpbmtzY2FwZTpncm91cG1vZGU9ImxheWVyIgogICAgIGlkPSJsYXllcjEiCiAgICAgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTAuOTkyNjI2MzgsLTEuMTc0MTgxKSI+CiAgICA8ZwogICAgICAgaWQ9Imc3MCIKICAgICAgIHRyYW5zZm9ybT0ibWF0cml4KDEuMDE0ODg4NywwLDAsMS4wMTQ4ODg3LDE2LjkwMjE0NiwtMi42OTg3MjYpIj4KICAgICAgPHBhdGgKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXlkcGk9IjI1MC41NSIKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXhkcGk9IjI1MC41NSIKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LWZpbGVuYW1lPSJuZXcucG5nIgogICAgICAgICBpbmtzY2FwZTpjb25uZWN0b3ItY3VydmF0dXJlPSIwIgogICAgICAgICBpZD0icGF0aDMwNTUiCiAgICAgICAgIGQ9Im0gLTYuODQ5MjAxNSw0LjI3MjQ2NjggYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC0wLjQyODg4MTgsMC4xMDg1MzAzIGwgLTUuODUyNDAzNywyLjc5NjMzOTQgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC0wLjYwNTUyNCwwLjc1Mjk3NTkgbCAtMS40NDM4MjgsNi4yODEyODQ2IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAwLjE1MTk0MywwLjg1MTAyOCAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDAuMDYzNjIsMC4wODgzMiBsIDQuMDUwOCw1LjAzNjU1NSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgMC44NzQ5NzksMC40MTc2NTQgbCA2LjQ5NjEwMTEsLTAuMDAxNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgMC44NzQ5Nzg4LC0wLjQxNjkwNiBMIDEuMzgxODg3MiwxNS4xNDk0NTMgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDEuNTk4MTk4NiwxNC4yMTAxMDQgTCAwLjE1MjEyNjU3LDcuOTI4ODE1NCBBIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgLTAuNDUzMzk3OTQsNy4xNzU4Mzk2IEwgLTYuMzA2NTQ5Niw0LjM4MDk5NzEgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC02Ljg0OTIwMTUsNC4yNzI0NjY4IFoiCiAgICAgICAgIHN0eWxlPSJmaWxsOiMzMjZjZTU7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmU7c3Ryb2tlLXdpZHRoOjA7c3Ryb2tlLW1pdGVybGltaXQ6NDtzdHJva2UtZGFzaGFycmF5Om5vbmU7c3Ryb2tlLW9wYWNpdHk6MSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgaWQ9InBhdGgzMDU0LTItOSIKICAgICAgICAgZD0iTSAtNi44NTIzNDM1LDMuODE3NjM3MiBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtNy4zMDQ0Mjg0LDMuOTMyOTA0IGwgLTYuMTc4NzQyNiwyLjk1MTI3NTggYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgLTAuNjM5MjA2LDAuNzk0ODkxIGwgLTEuNTIzOTE1LDYuNjMwODI4MiBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjE2MDE3NSwwLjg5ODkzIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjA2NzM2LDAuMDkyODEgbCA0LjI3NjA5NCw1LjMxNzIzNiBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjkyMzYzLDAuNDQwODU4IGwgNi44NTc2MTg4LC0wLjAwMTUgYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC45MjM2MzA4LC0wLjQ0MDExIGwgNC4yNzQ1OTY2LC01LjMxNzk4NSBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjIyODI4OCwtMC45OTA5OTMgTCAwLjUzODk0NDM5LDcuNjc3NTczOCBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtMC4xMDAyNjEwMSw2Ljg4MzQzMTMgTCAtNi4yNzkwMDM3LDMuOTMyMTU1NSBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtNi44NTIzNDM1LDMuODE3NjM3MiBaIG0gMC4wMDI5OSwwLjQ1NTA3ODkgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIDAuNTQyNjUxNywwLjEwODUzMDMgbCA1Ljg1MzE1MTY5LDIuNzk0ODQyNSBBIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgMC4xNTE5NzgxMSw3LjkyOTA2NDggTCAxLjU5ODA1MSwxNC4yMTAzNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgLTAuMjE2MzEyMywwLjkzOTM0OCBsIC00LjA0OTMwMzIsNS4wMzczMDQgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjg3NDk3ODksMC40MTY5MDYgbCAtNi40OTYxMDA2LDAuMDAxNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgLTAuODc0OTc5LC0wLjQxNzY1MiBsIC00LjA1MDgsLTUuMDM2NTU0IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAtMC4wNjM2MiwtMC4wODgzMiAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjE1MTk0MiwtMC44NTEwMjggbCAxLjQ0MzgyNywtNi4yODEyODUzIGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAwLjYwNTUyNCwtMC43NTI5NzU4IGwgNS44NTI0MDM2LC0yLjc5NjMzOTUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIDAuNDI4ODgxOSwtMC4xMDg1MzAzIHoiCiAgICAgICAgIHN0eWxlPSJjb2xvcjojMDAwMDAwO2ZvbnQtc3R5bGU6bm9ybWFsO2ZvbnQtdmFyaWFudDpub3JtYWw7Zm9udC13ZWlnaHQ6bm9ybWFsO2ZvbnQtc3RyZXRjaDpub3JtYWw7Zm9udC1zaXplOm1lZGl1bTtsaW5lLWhlaWdodDpub3JtYWw7Zm9udC1mYW1pbHk6U2FuczstaW5rc2NhcGUtZm9udC1zcGVjaWZpY2F0aW9uOlNhbnM7dGV4dC1pbmRlbnQ6MDt0ZXh0LWFsaWduOnN0YXJ0O3RleHQtZGVjb3JhdGlvbjpub25lO3RleHQtZGVjb3JhdGlvbi1saW5lOm5vbmU7bGV0dGVyLXNwYWNpbmc6bm9ybWFsO3dvcmQtc3BhY2luZzpub3JtYWw7dGV4dC10cmFuc2Zvcm06bm9uZTt3cml0aW5nLW1vZGU6bHItdGI7ZGlyZWN0aW9uOmx0cjtiYXNlbGluZS1zaGlmdDpiYXNlbGluZTt0ZXh0LWFuY2hvcjpzdGFydDtkaXNwbGF5OmlubGluZTtvdmVyZmxvdzp2aXNpYmxlO3Zpc2liaWxpdHk6dmlzaWJsZTtmaWxsOiNmZmZmZmY7ZmlsbC1vcGFjaXR5OjE7ZmlsbC1ydWxlOm5vbnplcm87c3Ryb2tlOm5vbmU7c3Ryb2tlLXdpZHRoOjA7c3Ryb2tlLW1pdGVybGltaXQ6NDtzdHJva2UtZGFzaGFycmF5Om5vbmU7bWFya2VyOm5vbmU7ZW5hYmxlLWJhY2tncm91bmQ6YWNjdW11bGF0ZSIKICAgICAgICAgaW5rc2NhcGU6Y29ubmVjdG9yLWN1cnZhdHVyZT0iMCIgLz4KICAgIDwvZz4KICAgIDxnCiAgICAgICBpZD0iZzMzNDEiCiAgICAgICB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLjEyNzY2NjYxLDAuMzUxNDc4MDEpIj4KICAgICAgPHBhdGgKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXlkcGk9IjM3Ni41Nzk5OSIKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXhkcGk9IjM3Ni41Nzk5OSIKICAgICAgICAgc3R5bGU9ImZpbGw6I2ZmZmZmZjtmaWxsLXJ1bGU6ZXZlbm9kZDtzdHJva2U6bm9uZTtzdHJva2Utd2lkdGg6MC4yNjQ1ODMzMjtzdHJva2UtbGluZWNhcDpzcXVhcmU7c3Ryb2tlLW1pdGVybGltaXQ6MTAiCiAgICAgICAgIGlua3NjYXBlOmNvbm5lY3Rvci1jdXJ2YXR1cmU9IjAiCiAgICAgICAgIGQ9Ik0gNi4yNjE3OTE0LDcuMDM2MDg2IDkuODgyNjMxNyw1Ljk4NjA4NyAxMy41MDM0NjIsNy4wMzYwODYgOS44ODI2MzE3LDguMDg2MDg3IFoiCiAgICAgICAgIGlkPSJwYXRoOTEwIiAvPgogICAgICA8cGF0aAogICAgICAgICBpbmtzY2FwZTpleHBvcnQteWRwaT0iMzc2LjU3OTk5IgogICAgICAgICBpbmtzY2FwZTpleHBvcnQteGRwaT0iMzc2LjU3OTk5IgogICAgICAgICBzdHlsZT0iZmlsbDojZmZmZmZmO2ZpbGwtcnVsZTpldmVub2RkO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowLjI2NDU4MzMyO3N0cm9rZS1saW5lY2FwOnNxdWFyZTtzdHJva2UtbWl0ZXJsaW1pdDoxMCIKICAgICAgICAgaW5rc2NhcGU6Y29ubmVjdG9yLWN1cnZhdHVyZT0iMCIKICAgICAgICAgZD0ibSA2LjI2MTc5MTQsNy40MzgxNyAwLDMuODUyNzc4IDMuMzczNjEwMywxLjg2ODc0OSAwLjAxNjcsLTQuNzEzMTkzIHoiCiAgICAgICAgIGlkPSJwYXRoOTEyIiAvPgogICAgICA8cGF0aAogICAgICAgICBpbmtzY2FwZTpleHBvcnQteWRwaT0iMzc2LjU3OTk5IgogICAgICAgICBpbmtzY2FwZTpleHBvcnQteGRwaT0iMzc2LjU3OTk5IgogICAgICAgICBzdHlsZT0iZmlsbDojZmZmZmZmO2ZpbGwtcnVsZTpldmVub2RkO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowLjI2NDU4MzMyO3N0cm9rZS1saW5lY2FwOnNxdWFyZTtzdHJva2UtbWl0ZXJsaW1pdDoxMCIKICAgICAgICAgaW5rc2NhcGU6Y29ubmVjdG9yLWN1cnZhdHVyZT0iMCIKICAgICAgICAgZD0ibSAxMy41MDM0NjIsNy40MzgxNyAwLDMuODUyNzc4IC0zLjM3MzYxLDEuODY4NzQ5IC0wLjAxNjcsLTQuNzEzMTkzIHoiCiAgICAgICAgIGlkPSJwYXRoOTE0IiAvPgogICAgPC9nPgogIDwvZz4KPC9zdmc+Cg==","node":"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iCiAgIHhtbG5zOmNjPSJodHRwOi8vY3JlYXRpdmVjb21tb25zLm9yZy9ucyMiCiAgIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB3aWR0aD0iMTguMDM1MzM0bW0iCiAgIGhlaWdodD0iMTcuNTAwMzc4bW0iCiAgIHZpZXdCb3g9IjAgMCAxOC4wMzUzMzQgMTcuNTAwMzc4IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxMzgyNiIKICAgaW5rc2NhcGU6dmVyc2lvbj0iMC45MSByMTM3MjUiCiAgIHNvZGlwb2RpOmRvY25hbWU9Im5vZGUuc3ZnIj4KICA8ZGVmcwogICAgIGlkPSJkZWZzMTM4MjAiIC8+CiAgPHNvZGlwb2RpOm5hbWVkdmlldwogICAgIGlkPSJiYXNlIgogICAgIHBhZ2Vjb2xvcj0iI2ZmZmZmZiIKICAgICBib3JkZXJjb2xvcj0iIzY2NjY2NiIKICAgICBib3JkZXJvcGFjaXR5PSIxLjAiCiAgICAgaW5rc2NhcGU6cGFnZW9wYWNpdHk9IjAuMCIKICAgICBpbmtzY2FwZTpwYWdlc2hhZG93PSIyIgogICAgIGlua3NjYXBlOnpvb209IjgiCiAgICAgaW5rc2NhcGU6Y3g9IjE2Ljg0NzQ5NiIKICAgICBpbmtzY2FwZTpjeT0iMzMuNzUyMjM5IgogICAgIGlua3NjYXBlOmRvY3VtZW50LXVuaXRzPSJtbSIKICAgICBpbmtzY2FwZTpjdXJyZW50LWxheWVyPSJsYXllcjEiCiAgICAgc2hvd2dyaWQ9ImZhbHNlIgogICAgIGlua3NjYXBlOndpbmRvdy13aWR0aD0iMTQ0MCIKICAgICBpbmtzY2FwZTp3aW5kb3ctaGVpZ2h0PSI3NzUiCiAgICAgaW5rc2NhcGU6d2luZG93LXg9IjAiCiAgICAgaW5rc2NhcGU6d2luZG93LXk9IjEiCiAgICAgaW5rc2NhcGU6d2luZG93LW1heGltaXplZD0iMSIKICAgICBmaXQtbWFyZ2luLXRvcD0iMCIKICAgICBmaXQtbWFyZ2luLWxlZnQ9IjAiCiAgICAgZml0LW1hcmdpbi1yaWdodD0iMCIKICAgICBmaXQtbWFyZ2luLWJvdHRvbT0iMCIgLz4KICA8bWV0YWRhdGEKICAgICBpZD0ibWV0YWRhdGExMzgyMyI+CiAgICA8cmRmOlJERj4KICAgICAgPGNjOldvcmsKICAgICAgICAgcmRmOmFib3V0PSIiPgogICAgICAgIDxkYzpmb3JtYXQ+aW1hZ2Uvc3ZnK3htbDwvZGM6Zm9ybWF0PgogICAgICAgIDxkYzp0eXBlCiAgICAgICAgICAgcmRmOnJlc291cmNlPSJodHRwOi8vcHVybC5vcmcvZGMvZGNtaXR5cGUvU3RpbGxJbWFnZSIgLz4KICAgICAgICA8ZGM6dGl0bGUgLz4KICAgICAgPC9jYzpXb3JrPgogICAgPC9yZGY6UkRGPgogIDwvbWV0YWRhdGE+CiAgPGcKICAgICBpbmtzY2FwZTpsYWJlbD0iQ2FscXVlIDEiCiAgICAgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIKICAgICBpZD0ibGF5ZXIxIgogICAgIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0wLjk5MjYyNjM4LC0xLjE3NDE4MSkiPgogICAgPGcKICAgICAgIGlkPSJnNzAiCiAgICAgICB0cmFuc2Zvcm09Im1hdHJpeCgxLjAxNDg4ODcsMCwwLDEuMDE0ODg4NywxNi45MDIxNDYsLTIuNjk4NzI2KSI+CiAgICAgIDxwYXRoCiAgICAgICAgIGlua3NjYXBlOmV4cG9ydC15ZHBpPSIyNTAuNTUiCiAgICAgICAgIGlua3NjYXBlOmV4cG9ydC14ZHBpPSIyNTAuNTUiCiAgICAgICAgIGlua3NjYXBlOmV4cG9ydC1maWxlbmFtZT0ibmV3LnBuZyIKICAgICAgICAgaW5rc2NhcGU6Y29ubmVjdG9yLWN1cnZhdHVyZT0iMCIKICAgICAgICAgaWQ9InBhdGgzMDU1IgogICAgICAgICBkPSJtIC02Ljg0OTIwMTUsNC4yNzI0NjY4IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAtMC40Mjg4ODE4LDAuMTA4NTMwMyBsIC01Ljg1MjQwMzcsMi43OTYzMzk0IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAtMC42MDU1MjQsMC43NTI5NzU5IGwgLTEuNDQzODI4LDYuMjgxMjg0NiBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgMC4xNTE5NDMsMC44NTEwMjggMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAwLjA2MzYyLDAuMDg4MzIgbCA0LjA1MDgsNS4wMzY1NTUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDAuODc0OTc5LDAuNDE3NjU0IGwgNi40OTYxMDExLC0wLjAwMTUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDAuODc0OTc4OCwtMC40MTY5MDYgTCAxLjM4MTg4NzIsMTUuMTQ5NDUzIEEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAxLjU5ODE5ODYsMTQuMjEwMTA0IEwgMC4xNTIxMjY1Nyw3LjkyODgxNTQgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC0wLjQ1MzM5Nzk0LDcuMTc1ODM5NiBMIC02LjMwNjU0OTYsNC4zODA5OTcxIEEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAtNi44NDkyMDE1LDQuMjcyNDY2OCBaIgogICAgICAgICBzdHlsZT0iZmlsbDojMzI2Y2U1O2ZpbGwtb3BhY2l0eToxO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowO3N0cm9rZS1taXRlcmxpbWl0OjQ7c3Ryb2tlLWRhc2hhcnJheTpub25lO3N0cm9rZS1vcGFjaXR5OjEiIC8+CiAgICAgIDxwYXRoCiAgICAgICAgIGlkPSJwYXRoMzA1NC0yLTkiCiAgICAgICAgIGQ9Ik0gLTYuODUyMzQzNSwzLjgxNzYzNzIgQSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgLTcuMzA0NDI4NCwzLjkzMjkwNCBsIC02LjE3ODc0MjYsMi45NTEyNzU4IGEgMS4xODE0MzA0LDEuMTcxNzYyIDAgMCAwIC0wLjYzOTIwNiwwLjc5NDg5MSBsIC0xLjUyMzkxNSw2LjYzMDgyODIgYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC4xNjAxNzUsMC44OTg5MyAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC4wNjczNiwwLjA5MjgxIGwgNC4yNzYwOTQsNS4zMTcyMzYgYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC45MjM2MywwLjQ0MDg1OCBsIDYuODU3NjE4OCwtMC4wMDE1IGEgMS4xODE0MzA0LDEuMTcxNzYyIDAgMCAwIDAuOTIzNjMwOCwtMC40NDAxMSBsIDQuMjc0NTk2NiwtNS4zMTc5ODUgYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC4yMjgyODgsLTAuOTkwOTkzIEwgMC41Mzg5NDQzOSw3LjY3NzU3MzggQSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgLTAuMTAwMjYxMDEsNi44ODM0MzEzIEwgLTYuMjc5MDAzNywzLjkzMjE1NTUgQSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgLTYuODUyMzQzNSwzLjgxNzYzNzIgWiBtIDAuMDAyOTksMC40NTUwNzg5IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAwLjU0MjY1MTcsMC4xMDg1MzAzIGwgNS44NTMxNTE2OSwyLjc5NDg0MjUgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIDAuMTUxOTc4MTEsNy45MjkwNjQ4IEwgMS41OTgwNTEsMTQuMjEwMzUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjIxNjMxMjMsMC45MzkzNDggbCAtNC4wNDkzMDMyLDUuMDM3MzA0IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAtMC44NzQ5Nzg5LDAuNDE2OTA2IGwgLTYuNDk2MTAwNiwwLjAwMTUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjg3NDk3OSwtMC40MTc2NTIgbCAtNC4wNTA4LC01LjAzNjU1NCBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgLTAuMDYzNjIsLTAuMDg4MzIgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAtMC4xNTE5NDIsLTAuODUxMDI4IGwgMS40NDM4MjcsLTYuMjgxMjg1MyBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgMC42MDU1MjQsLTAuNzUyOTc1OCBsIDUuODUyNDAzNiwtMi43OTYzMzk1IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAwLjQyODg4MTksLTAuMTA4NTMwMyB6IgogICAgICAgICBzdHlsZT0iY29sb3I6IzAwMDAwMDtmb250LXN0eWxlOm5vcm1hbDtmb250LXZhcmlhbnQ6bm9ybWFsO2ZvbnQtd2VpZ2h0Om5vcm1hbDtmb250LXN0cmV0Y2g6bm9ybWFsO2ZvbnQtc2l6ZTptZWRpdW07bGluZS1oZWlnaHQ6bm9ybWFsO2ZvbnQtZmFtaWx5OlNhbnM7LWlua3NjYXBlLWZvbnQtc3BlY2lmaWNhdGlvbjpTYW5zO3RleHQtaW5kZW50OjA7dGV4dC1hbGlnbjpzdGFydDt0ZXh0LWRlY29yYXRpb246bm9uZTt0ZXh0LWRlY29yYXRpb24tbGluZTpub25lO2xldHRlci1zcGFjaW5nOm5vcm1hbDt3b3JkLXNwYWNpbmc6bm9ybWFsO3RleHQtdHJhbnNmb3JtOm5vbmU7d3JpdGluZy1tb2RlOmxyLXRiO2RpcmVjdGlvbjpsdHI7YmFzZWxpbmUtc2hpZnQ6YmFzZWxpbmU7dGV4dC1hbmNob3I6c3RhcnQ7ZGlzcGxheTppbmxpbmU7b3ZlcmZsb3c6dmlzaWJsZTt2aXNpYmlsaXR5OnZpc2libGU7ZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxO2ZpbGwtcnVsZTpub256ZXJvO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowO3N0cm9rZS1taXRlcmxpbWl0OjQ7c3Ryb2tlLWRhc2hhcnJheTpub25lO21hcmtlcjpub25lO2VuYWJsZS1iYWNrZ3JvdW5kOmFjY3VtdWxhdGUiCiAgICAgICAgIGlua3NjYXBlOmNvbm5lY3Rvci1jdXJ2YXR1cmU9IjAiIC8+CiAgICA8L2c+CiAgICA8cGF0aAogICAgICAgc29kaXBvZGk6bm9kZXR5cGVzPSJjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY3NjY2NjY2NjY2NjY2NjY2NjIgogICAgICAgaWQ9InBhdGgxOTk0IgogICAgICAgZD0iTSA5Ljk5MjE4MDMsNS4wMTAxNzU5IEMgOS44NTM4NTA1LDUuMDA1Nzc1OSA1Ljk5NzA4MDUsNi45MDIwNDkgNS45NDY2NTA0LDYuOTk5Mjk1IGMgLTAuMTIxMTcsMC4yMzM2ODIgLTAuOTk4OSw0LjI4MTgyNyAtMC45NDczMSw0LjM2OTA3NCAwLjAzLDAuMDUwNjUgMC42NjIxOSwwLjg1MTg2MSAxLjQwNDU4LDEuNzgwMzI3IGwgMS4zNDk4MjAxLDEuNjg4MDE0IDIuMjIxMTkwMSw5LjMxZS00IDIuMjIxNjQwNCw5LjMxZS00IDEuNDEzMjEsLTEuNzY1NzMxIDEuNDEzNjUsLTEuNzY1MjI4IC0wLjQ5NDc5LC0yLjE2ODU3NTkgQyAxNC4yNTY0NDEsNy45NDYyNzEgMTQuMDEyOTgxLDYuOTUwNDIzIDEzLjk4ODExMSw2LjkyNjQzMyAxMy45MTg2MTEsNi44NTk1NTMgMTAuMDY3MTUxLDUuMDEyNjM4OSA5Ljk5MjE4MDMsNS4wMTAyMTc5IFogbSAwLjE5NjE0MDcsMC45NDc3NTMgMC45MDg5MywwLjI2MzU3NzEgLTAuOTA4OTMsMC4yNjM1NzYgLTAuOTA4OTIwOSwtMC4yNjM1NzYgeiBtIC0wLjkwODkyMDksMC4zNjQ1MiAwLjg1MTEyMDksMC4yNTMyMjYxIC0wLjAwNCwxLjE4MzI4OSAtMC44NDY4MTA5LC0wLjQ2OTM0NyB6IG0gMS44MTc4NTA5LDAgMCwwLjk2NzE2ODEgLTAuODQ2NzksMC40NjkzNDcgLTAuMDA0LC0xLjE4MzI4OSB6IE0gOC44OTk3NzA1LDcuOTM3MTI3IDkuODA4NzEwMSw4LjIwMDcwMjcgOC44OTk3NzA1LDguNDY0Mjc5NyA3Ljk5MDg1MDQsOC4yMDA3MDI3IFogbSAyLjIwODcwMDUsMCAwLjkwODk0LDAuMjYzNTc1NyAtMC45MDg5NCwwLjI2MzU3NyAtMC45MDg5MywtMC4yNjM1NzcgeiBtIC0zLjExNzYyMDYsMC4zNjQ1MTk3IDAuODUxMTIwMiwwLjI1Mjc5MiAtMC4wMDQsMS4xODMyOTA4IC0wLjg0NjgxOTksLTAuNDY4OTE1IHogbSAxLjgxNzg1OTcsMCAwLDAuOTY3MTY3OCAtMC44NDY4MDk4LDAuNDY4OTE1IC0wLjAwNCwtMS4xODMyOTA4IHogbSAwLjM5MDgzMDksMCAwLjg1MTEzLDAuMjUyNzkyIC0wLjAwNCwxLjE4MzI5MDggLTAuODQ2ODIsLTAuNDY4OTE1IHogbSAxLjgxNzg3LDAgMCwwLjk2NzE2NzggLTAuODQ2ODIsMC40Njg5MTUgLTAuMDA0LC0xLjE4MzI5MDggeiBtIC0zLjQ0OTY2MDUsMS41MTUwMjggYyAwLjI3MDYyOTksMC4wMDk2IDAuMDYxMSwwLjI4MTkwOTMgMC4zNjg0MTAxLDAuNDI3OTM1MyAwLjMyNzc0OTUsMC4xNTU3NjQgMC4zOTUzOTk1LC0wLjIzNTM1NCAwLjYwMTMzOTUsMC4wNjM0MSAwLjIwNTk5LDAuMjk4NzY2IC0wLjE4MzM5LDAuMjIzMjM5IC0wLjE1NDQzLDAuNTg0OTU3IDAuMDI5LDAuMzYxNzE4IDAuNDAxNjUsMC4yMjQ4NTggMC4yNDU4OSwwLjU1MjYwNiAtMC4xNTU3NSwwLjMyNzc0NiAtMC4yODUzMiwtMC4wNDc2NCAtMC41ODQwODk1LDAuMTU4MzE3IC0wLjI5ODc0MDEsMC4yMDU5NTcgMC4wMDYsMC40NjAyMDggLTAuMzU1NDYsMC40ODkxOTIgLTAuMzYxNzQwMSwwLjAyODk4IC0wLjEwMTUwMDEsLTAuMjcwNDQ3IC0wLjQyOTI0LC0wLjQyNjIwOCAtMC4zMjc3NSwtMC4xNTU3NjUgLTAuMzk1MzgwMSwwLjIzNDkyMSAtMC42MDEzNDAyLC0wLjA2Mzg1IC0wLjIwNTk1OTksLTAuMjk4NzY3IDAuMTgzODI5OSwtMC4yMjI4MSAwLjE1NDg1LC0wLjU4NDUyOCAtMC4wMjksLTAuMzYxNzE4IC0wLjQwMTY0OTksLTAuMjI0ODU5IC0wLjI0NTg3LC0wLjU1MjYwNCAwLjE1NTc1MDEsLTAuMzI3NzQ5IDAuMjg0ODgwMSwwLjA0NzY0IDAuNTgzNjUwMiwtMC4xNTgzMiAwLjI5ODc4OTgsLTAuMjA1OTU2IC0wLjAwNiwtMC40NjAyMDgzIDAuMzU1OTA5OSwtMC40ODkxOTAzIDAuMDIyNDk5LC0wLjAwMTggMC4wNDI0LC0wLjAwMjMgMC4wNjA0LC0wLjAwMTggeiBtIDIuMzM1OTYwNSwwLjM2Mjc5NDMgYyAwLjQ4MzM1LDAuMDEzNTggMC4wMTQ2LDAuNDY3MjE4IDAuNDU1OTYsMC42NjQ3NjYgMC40NDE0NCwwLjE5NzU0OCAwLjQ2NzE0LC0wLjQ1NDEwMyAwLjc5OTM3LC0wLjEwMjY2OSAwLjMzMjIxLDAuMzUxNDMyIC0wLjMxOTk3LDAuMzQwNjQgLTAuMTQ3NTMsMC43OTI0NTUgMC4xNzI0MywwLjQ1MTgxMyAwLjY1MTYzLDAuMDA5MiAwLjYzODAyLDAuNDkyNjQgLTAuMDEzNywwLjQ4MzQxMSAtMC40NjcyMywwLjAxNDU2IC0wLjY2NDc3LDAuNDU1OTc3IC0wLjE5NzU1LDAuNDQxNDEyIDAuNDU0MSwwLjQ2NzE0MyAwLjEwMjY2LDAuNzk5MzU3IC0wLjM1MTQxLDAuMzMyMjEyIC0wLjM0MDIxLC0wLjMxOTk3NCAtMC43OTIwMiwtMC4xNDc1MzQgLTAuNDUxODMsMC4xNzI0MzcgLTAuMDA5LDAuNjUxNjEgLTAuNDkyNjUsMC42MzgwMTkgLTAuNDgzMzksLTAuMDEzNTggLTAuMDE0NiwtMC40NjcyMTYgLTAuNDU1OTYsLTAuNjY0NzY0IC0wLjQ0MTQxMDUsLTAuMTk3NTUxIC0wLjQ2NzU4MDUsMC40NTQxMDIgLTAuNzk5NzkwOSwwLjEwMjY2OSAtMC4zMzIyMDk3LC0wLjM1MTQzMSAwLjMxOTk4MDQsLTAuMzQwMjA5IDAuMTQ3NTQsLTAuNzkyMDI1IC0wLjE3MjQ1LC0wLjQ1MTgxNSAtMC42NTE2Mjk2LC0wLjAwOTIgLTAuNjM4MDI5NSwtMC40OTI2NDIgMC4wMTM2OTksLTAuNDgzNDA4IDAuNDY3MjA5NSwtMC4wMTQ5OSAwLjY2NDc3OTUsLTAuNDU2NDA1IDAuMTk3NTIwNCwtMC40NDE0MTQgLTAuNDU0MTEsLTAuNDY3MTQzIC0wLjEwMjY5LC0wLjc5OTM1NyAwLjM1MTQ1MDUsLTAuMzMyMjEzIDAuMzQwNjUwNSwwLjMxOTk3MSAwLjc5MjQ2MDksMC4xNDc1MzQgMC40NTE4NCwtMC4xNzI0NCAwLjAwOSwtMC42NTE2MTEgMC40OTI2NSwtMC42MzgwMjEgeiBtIC0yLjMxNDgyMDcsMC4yNTM2NTUgYyAtMC4yOTM2NDk5LDllLTUgLTAuNTMxNjA5OCwwLjIzODI0OSAtMC41MzE0NDk4LDAuNTMxODk4IDcuOTllLTUsMC4yOTM0ODEgMC4yMzc5NzAxLDAuNTMxMzc3IDAuNTMxNDQ5OCwwLjUzMTQ2NyAwLjI5MzY2MDIsMS41OWUtNCAwLjUzMTgyMDIsLTAuMjM3ODEgMC41MzE5LC0wLjUzMTQ2NyAxLjYwMWUtNCwtMC4yOTM4MjUgLTAuMjM4MDY5OSwtMC41MzIwNTcgLTAuNTMxOSwtMC41MzE4OTggeiBtIDIuMjY0MzYwNywwLjQ4MDU2NCBjIC0wLjU4Njg5LC0xLjk2ZS00IC0xLjA2MjcxMDksMC40NzU2MTQgLTEuMDYyNTIwOSwxLjA2MjUwMiA1ZS01LDAuNTg2NzE5IDAuNDc1ODAwOSwxLjA2MjI2NyAxLjA2MjUyMDksMS4wNjIwNzEgMC41ODY1NCwtNS44ZS01IDEuMDYyMDEsLTAuNDc1NTMxIDEuMDYyMDYsLTEuMDYyMDcxIDEuOWUtNCwtMC41ODY3MDggLTAuNDc1MzUsLTEuMDYyNDQ0IC0xLjA2MjA2LC0xLjA2MjUwMiB6IgogICAgICAgc3R5bGU9Im9wYWNpdHk6MTtmaWxsOiNmZmZmZmY7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOiNlZWVlZWU7c3Ryb2tlLXdpZHRoOjA7c3Ryb2tlLW1pdGVybGltaXQ6MTA7c3Ryb2tlLWRhc2hhcnJheTpub25lO3N0cm9rZS1kYXNob2Zmc2V0OjExLjIzNjQyMzQ5O3N0cm9rZS1vcGFjaXR5OjEiCiAgICAgICBpbmtzY2FwZTpjb25uZWN0b3ItY3VydmF0dXJlPSIwIiAvPgogIDwvZz4KPC9zdmc+Cg==","sched":"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iCiAgIHhtbG5zOmNjPSJodHRwOi8vY3JlYXRpdmVjb21tb25zLm9yZy9ucyMiCiAgIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIKICAgeG1sbnM6c3ZnPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzb2RpcG9kaT0iaHR0cDovL3NvZGlwb2RpLnNvdXJjZWZvcmdlLm5ldC9EVEQvc29kaXBvZGktMC5kdGQiCiAgIHhtbG5zOmlua3NjYXBlPSJodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy9uYW1lc3BhY2VzL2lua3NjYXBlIgogICB3aWR0aD0iMTguMDM1MzM0bW0iCiAgIGhlaWdodD0iMTcuNTAwMzc4bW0iCiAgIHZpZXdCb3g9IjAgMCAxOC4wMzUzMzQgMTcuNTAwMzc4IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxMTUzMSIKICAgaW5rc2NhcGU6dmVyc2lvbj0iMC45MSByMTM3MjUiCiAgIHNvZGlwb2RpOmRvY25hbWU9InNjaGVkLnN2ZyI+CiAgPGRlZnMKICAgICBpZD0iZGVmczExNTI1IiAvPgogIDxzb2RpcG9kaTpuYW1lZHZpZXcKICAgICBpZD0iYmFzZSIKICAgICBwYWdlY29sb3I9IiNmZmZmZmYiCiAgICAgYm9yZGVyY29sb3I9IiM2NjY2NjYiCiAgICAgYm9yZGVyb3BhY2l0eT0iMS4wIgogICAgIGlua3NjYXBlOnBhZ2VvcGFjaXR5PSIwLjAiCiAgICAgaW5rc2NhcGU6cGFnZXNoYWRvdz0iMiIKICAgICBpbmtzY2FwZTp6b29tPSI4IgogICAgIGlua3NjYXBlOmN4PSIxNi45Njg2MjEiCiAgICAgaW5rc2NhcGU6Y3k9IjMzLjUwOTA4MSIKICAgICBpbmtzY2FwZTpkb2N1bWVudC11bml0cz0ibW0iCiAgICAgaW5rc2NhcGU6Y3VycmVudC1sYXllcj0ibGF5ZXIxIgogICAgIHNob3dncmlkPSJmYWxzZSIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjE0NDAiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNzcxIgogICAgIGlua3NjYXBlOndpbmRvdy14PSI1NSIKICAgICBpbmtzY2FwZTp3aW5kb3cteT0iMCIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIwIgogICAgIGZpdC1tYXJnaW4tdG9wPSIwIgogICAgIGZpdC1tYXJnaW4tbGVmdD0iMCIKICAgICBmaXQtbWFyZ2luLXJpZ2h0PSIwIgogICAgIGZpdC1tYXJnaW4tYm90dG9tPSIwIiAvPgogIDxtZXRhZGF0YQogICAgIGlkPSJtZXRhZGF0YTExNTI4Ij4KICAgIDxyZGY6UkRGPgogICAgICA8Y2M6V29yawogICAgICAgICByZGY6YWJvdXQ9IiI+CiAgICAgICAgPGRjOmZvcm1hdD5pbWFnZS9zdmcreG1sPC9kYzpmb3JtYXQ+CiAgICAgICAgPGRjOnR5cGUKICAgICAgICAgICByZGY6cmVzb3VyY2U9Imh0dHA6Ly9wdXJsLm9yZy9kYy9kY21pdHlwZS9TdGlsbEltYWdlIiAvPgogICAgICAgIDxkYzp0aXRsZSAvPgogICAgICA8L2NjOldvcms+CiAgICA8L3JkZjpSREY+CiAgPC9tZXRhZGF0YT4KICA8ZwogICAgIGlua3NjYXBlOmxhYmVsPSJDYWxxdWUgMSIKICAgICBpbmtzY2FwZTpncm91cG1vZGU9ImxheWVyIgogICAgIGlkPSJsYXllcjEiCiAgICAgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTAuOTkyNjI2MzgsLTEuMTc0MTgxKSI+CiAgICA8ZwogICAgICAgaWQ9Imc3MCIKICAgICAgIHRyYW5zZm9ybT0ibWF0cml4KDEuMDE0ODg4NywwLDAsMS4wMTQ4ODg3LDE2LjkwMjE0NiwtMi42OTg3MjYpIj4KICAgICAgPHBhdGgKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXlkcGk9IjI1MC41NSIKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LXhkcGk9IjI1MC41NSIKICAgICAgICAgaW5rc2NhcGU6ZXhwb3J0LWZpbGVuYW1lPSJuZXcucG5nIgogICAgICAgICBpbmtzY2FwZTpjb25uZWN0b3ItY3VydmF0dXJlPSIwIgogICAgICAgICBpZD0icGF0aDMwNTUiCiAgICAgICAgIGQ9Im0gLTYuODQ5MjAxNSw0LjI3MjQ2NjggYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC0wLjQyODg4MTgsMC4xMDg1MzAzIGwgLTUuODUyNDAzNywyLjc5NjMzOTQgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC0wLjYwNTUyNCwwLjc1Mjk3NTkgbCAtMS40NDM4MjgsNi4yODEyODQ2IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMCAwLjE1MTk0MywwLjg1MTAyOCAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDAuMDYzNjIsMC4wODgzMiBsIDQuMDUwOCw1LjAzNjU1NSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgMC44NzQ5NzksMC40MTc2NTQgbCA2LjQ5NjEwMTEsLTAuMDAxNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgMC44NzQ5Nzg4LC0wLjQxNjkwNiBMIDEuMzgxODg3MiwxNS4xNDk0NTMgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIDEuNTk4MTk4NiwxNC4yMTAxMDQgTCAwLjE1MjEyNjU3LDcuOTI4ODE1NCBBIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDAgLTAuNDUzMzk3OTQsNy4xNzU4Mzk2IEwgLTYuMzA2NTQ5Niw0LjM4MDk5NzEgQSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAwIC02Ljg0OTIwMTUsNC4yNzI0NjY4IFoiCiAgICAgICAgIHN0eWxlPSJmaWxsOiMzMjZjZTU7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmU7c3Ryb2tlLXdpZHRoOjA7c3Ryb2tlLW1pdGVybGltaXQ6NDtzdHJva2UtZGFzaGFycmF5Om5vbmU7c3Ryb2tlLW9wYWNpdHk6MSIgLz4KICAgICAgPHBhdGgKICAgICAgICAgaWQ9InBhdGgzMDU0LTItOSIKICAgICAgICAgZD0iTSAtNi44NTIzNDM1LDMuODE3NjM3MiBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtNy4zMDQ0Mjg0LDMuOTMyOTA0IGwgLTYuMTc4NzQyNiwyLjk1MTI3NTggYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgLTAuNjM5MjA2LDAuNzk0ODkxIGwgLTEuNTIzOTE1LDYuNjMwODI4MiBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjE2MDE3NSwwLjg5ODkzIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjA2NzM2LDAuMDkyODEgbCA0LjI3NjA5NCw1LjMxNzIzNiBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjkyMzYzLDAuNDQwODU4IGwgNi44NTc2MTg4LC0wLjAwMTUgYSAxLjE4MTQzMDQsMS4xNzE3NjIgMCAwIDAgMC45MjM2MzA4LC0wLjQ0MDExIGwgNC4yNzQ1OTY2LC01LjMxNzk4NSBhIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAwLjIyODI4OCwtMC45OTA5OTMgTCAwLjUzODk0NDM5LDcuNjc3NTczOCBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtMC4xMDAyNjEwMSw2Ljg4MzQzMTMgTCAtNi4yNzkwMDM3LDMuOTMyMTU1NSBBIDEuMTgxNDMwNCwxLjE3MTc2MiAwIDAgMCAtNi44NTIzNDM1LDMuODE3NjM3MiBaIG0gMC4wMDI5OSwwLjQ1NTA3ODkgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIDAuNTQyNjUxNywwLjEwODUzMDMgbCA1Ljg1MzE1MTY5LDIuNzk0ODQyNSBBIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgMC4xNTE5NzgxMSw3LjkyOTA2NDggTCAxLjU5ODA1MSwxNC4yMTAzNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgLTAuMjE2MzEyMywwLjkzOTM0OCBsIC00LjA0OTMwMzIsNS4wMzczMDQgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjg3NDk3ODksMC40MTY5MDYgbCAtNi40OTYxMDA2LDAuMDAxNSBhIDEuMTE5MTI1NSwxLjEwOTk2NzEgMCAwIDEgLTAuODc0OTc5LC0wLjQxNzY1MiBsIC00LjA1MDgsLTUuMDM2NTU0IGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAtMC4wNjM2MiwtMC4wODgzMiAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIC0wLjE1MTk0MiwtMC44NTEwMjggbCAxLjQ0MzgyNywtNi4yODEyODUzIGEgMS4xMTkxMjU1LDEuMTA5OTY3MSAwIDAgMSAwLjYwNTUyNCwtMC43NTI5NzU4IGwgNS44NTI0MDM2LC0yLjc5NjMzOTUgYSAxLjExOTEyNTUsMS4xMDk5NjcxIDAgMCAxIDAuNDI4ODgxOSwtMC4xMDg1MzAzIHoiCiAgICAgICAgIHN0eWxlPSJjb2xvcjojMDAwMDAwO2ZvbnQtc3R5bGU6bm9ybWFsO2ZvbnQtdmFyaWFudDpub3JtYWw7Zm9udC13ZWlnaHQ6bm9ybWFsO2ZvbnQtc3RyZXRjaDpub3JtYWw7Zm9udC1zaXplOm1lZGl1bTtsaW5lLWhlaWdodDpub3JtYWw7Zm9udC1mYW1pbHk6U2FuczstaW5rc2NhcGUtZm9udC1zcGVjaWZpY2F0aW9uOlNhbnM7dGV4dC1pbmRlbnQ6MDt0ZXh0LWFsaWduOnN0YXJ0O3RleHQtZGVjb3JhdGlvbjpub25lO3RleHQtZGVjb3JhdGlvbi1saW5lOm5vbmU7bGV0dGVyLXNwYWNpbmc6bm9ybWFsO3dvcmQtc3BhY2luZzpub3JtYWw7dGV4dC10cmFuc2Zvcm06bm9uZTt3cml0aW5nLW1vZGU6bHItdGI7ZGlyZWN0aW9uOmx0cjtiYXNlbGluZS1zaGlmdDpiYXNlbGluZTtkaXNwbGF5OmlubGluZTtvdmVyZmxvdzp2aXNpYmxlO3Zpc2liaWxpdHk6dmlzaWJsZTtmaWxsOiNmZmZmZmY7ZmlsbC1vcGFjaXR5OjE7ZmlsbC1ydWxlOm5vbnplcm87c3Ryb2tlOm5vbmU7c3Ryb2tlLXdpZHRoOjA7c3Ryb2tlLW1pdGVybGltaXQ6NDtzdHJva2UtZGFzaGFycmF5Om5vbmU7bWFya2VyOm5vbmU7ZW5hYmxlLWJhY2tncm91bmQ6YWNjdW11bGF0ZSIKICAgICAgICAgdGV4dC1hbmNob3I9InN0YXJ0IgogICAgICAgICBpbmtzY2FwZTpjb25uZWN0b3ItY3VydmF0dXJlPSIwIiAvPgogICAgPC9nPgogICAgPHRleHQKICAgICAgIGlkPSJ0ZXh0MjA2NiIKICAgICAgIHk9IjE2LjgxMTc3NSIKICAgICAgIHg9IjEwLjA2Njc5MiIKICAgICAgIHN0eWxlPSJmb250LXN0eWxlOm5vcm1hbDtmb250LXdlaWdodDpub3JtYWw7Zm9udC1zaXplOjEwLjU4MzMzMzAycHg7bGluZS1oZWlnaHQ6Ni42MTQ1ODM0OXB4O2ZvbnQtZmFtaWx5OlNhbnM7bGV0dGVyLXNwYWNpbmc6MHB4O3dvcmQtc3BhY2luZzowcHg7ZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxO3N0cm9rZTpub25lO3N0cm9rZS13aWR0aDowLjI2NDU4MzMycHg7c3Ryb2tlLWxpbmVjYXA6YnV0dDtzdHJva2UtbGluZWpvaW46bWl0ZXI7c3Ryb2tlLW9wYWNpdHk6MSIKICAgICAgIHhtbDpzcGFjZT0icHJlc2VydmUiPjx0c3BhbgogICAgICAgICBzdHlsZT0iZm9udC1zdHlsZTpub3JtYWw7Zm9udC12YXJpYW50Om5vcm1hbDtmb250LXdlaWdodDpub3JtYWw7Zm9udC1zdHJldGNoOm5vcm1hbDtmb250LXNpemU6Mi44MjIyMjIyM3B4O2ZvbnQtZmFtaWx5OkFyaWFsOy1pbmtzY2FwZS1mb250LXNwZWNpZmljYXRpb246J0FyaWFsLCBOb3JtYWwnO3RleHQtYWxpZ246Y2VudGVyO3dyaXRpbmctbW9kZTpsci10YjtmaWxsOiNmZmZmZmY7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlLXdpZHRoOjAuMjY0NTgzMzJweCIKICAgICAgICAgdGV4dC1hbmNob3I9Im1pZGRsZSIKICAgICAgICAgeT0iMTYuODExNzc1IgogICAgICAgICB4PSIxMC4wNjY3OTIiCiAgICAgICAgIGlkPSJ0c3BhbjIwNjQiCiAgICAgICAgIHNvZGlwb2RpOnJvbGU9ImxpbmUiPnNjaGVkPC90c3Bhbj48L3RleHQ+CiAgICA8cGF0aAogICAgICAgaWQ9InBhdGgxOTg0IgogICAgICAgZD0ibSA5Ljk5MjI1NzQsNC40NDY5OTI1IGMgLTAuMTM4MzIzNCwtMC4wMDQ0IC0zLjk5NTMxMzksMS44OTE3NzkxIC00LjA0NTc0MjksMS45ODkwMjQxIC0wLjEyMTE1MywwLjIzMzY4MiAtMC45OTg4MDIsNC4yODE0Nzg0IC0wLjk0NzIzNSw0LjM2ODcyNDQgMC4wMywwLjA1MDY1IDAuNjYyMTk5LDAuODUyMzA1IDEuNDA0NTY3LDEuNzgwNzcxIGwgMS4zNDk3OTgsMS42ODc3NTQgMi4yMjE1NzQzLDAuMDAxMSAyLjIyMTU3MjIsMC4wMDExIDEuNDEyODE5LC0xLjc2NTc4NCAxLjQxMzg4LC0xLjc2NTI2NSAtMC40OTQ1NiwtMi4xNjg4NjA3IEMgMTQuMjU2NzMsNy4zODI4MTU1IDE0LjAxMzI5LDYuMzg3Mjc1NiAxMy45ODg0Miw2LjM2MzI4NTYgMTMuOTE4OTIsNi4yOTY0MDU2IDEwLjA2NzI0LDQuNDQ5NTQ2NSA5Ljk5MjI1NzQsNC40NDcxMjU1IFogbSAwLjIzNjE2NjYsMS45ODI4MjQxIGMgMC4xODY2MzcsMC4wMDggMC4yMDU3OTIsMC4yOTE1NzEgMC42MDUxMjgsMC4zMjE0MjcgMC41MjE2LDAuMDM5IDAuNDY1NTA4LC0wLjQ0NjY1MSAwLjg2NDU1MywtMC4xMDg1MjIgMC4zOTkwNDQsMC4zMzgxMjUgLTAuMDg4OSwwLjM2MjY0MSAwLjAzNTE0LDAuODcwNzQ5IDAuMTI0MDksMC41MDgxMDQxIDAuNTY4ODAxLDAuMzA1MDk5MSAwLjM3MDUyMywwLjc4OTA5ODcgLTAuMTk4Mjc5LDAuNDg0MDAyIC0wLjM3MjYxMywwLjAyNzI4IC0wLjgxNzUxLDAuMzAyMzA4IC0wLjQ0NDg5NywwLjI3NTAyMyAtMC4xMTQ1NjQsMC42MzUzNDYgLTAuNjM2MTM4LDAuNTk2MzQ3IC0wLjUyMTY1MiwtMC4wMzkgLTAuMTQwNDY3LC0wLjM0NjA2NSAtMC41Mzk1MSwtMC42ODQxOTcgQyA5LjcxMTU2Niw4LjE3ODg5NTUgOS40NzAzNzE4LDguNjA0NDg3MyA5LjM0NjMwODgsOC4wOTYzNzk3IDkuMjIyMjE4OCw3LjU4ODI3MTYgOS42MzIyNDQsNy44NTUzNjI1IDkuODMwNTIzLDcuMzcxMzYwNyAxMC4wMjkyMjQsNi44ODczMTM2IDkuNTQ5NDI4OCw2Ljc5MDEwNzYgOS45OTQzNTI0LDYuNTE1MDgxNiBjIDAuMDU1NjQsLTAuMDM0MzQgMC4xMDE4OTA2LC0wLjA1Njg4IDAuMTQyMTA1NiwtMC4wNzAyOCAwLjAzNTA4LC0wLjAxMTY3IDAuMDY1MzMsLTAuMDE2MTQgMC4wOTE5NywtMC4wMTQ5NyB6IG0gMC41MjE0OTMsMC41NzIwNTkgYyAtMC4wNzU3OCwtNS4zMDZlLTQgLTAuMTUxMjA5LDAuMDEwMjEgLTAuMjIzNzU4LDAuMDMyMDQgLTAuNDAwMzkzLDAuMTIwNzMyIC0wLjYyNjk1NCwwLjU0MzMyMTkgLTAuNTA1OTA5LDAuOTQzNjEzIDAuMTIwOTQsMC4zOTk5MTk3IDAuNTQzMTEsMC42MjYxNDg3IDAuOTQzMTA3LDAuNTA1MzkzNyAwLjM5OTgzOCwtMC4xMjA3NDYgMC42MjYyNjgsLTAuNTQyNjEwNyAwLjUwNTkwOSwtMC45NDI1Nzg4IEMgMTEuMzczNTE2LDcuMjIyNTIzNiAxMS4wODE4MzcsNy4wMDQxODk2IDEwLjc0OTkxNyw3LjAwMTg3NzYgWiBNIDcuNzU3MjY5NSw4LjMwMzYwMzMgYyAwLjAzOTY5LDcuOWUtNCAwLjA4ODMyLDAuMDA5IDAuMTQ4Mjk5MSwwLjAyNzM5IDAuNDc5OTI3OSwwLjE0NzEzOCAtMC4wMDc3LDAuMzk5NTAzIDAuMzM0MzU0LDAuNzY2ODc5IDAuMzQyMDUzMSwwLjM2NzM3NyAwLjYyODUxODIsLTAuMTAxMDg2IDAuNzQxMDQ1MiwwLjM4ODA5MSAwLjExMjUyNywwLjQ4OTE3NzcgLTAuMzQ5OTkxMywwLjE5MjkyMSAtMC40OTcxMjYxLDAuNjcyODI3NyAtMC4xNDcxNjEyLDAuNDc5OTA0IDAuNDAxNDc5MSwwLjQ5NDA4MyAwLjAzNDExLDAuODM2MTIzIC0wLjM2NzM3NCwwLjM0MjA0MSAtMC4zNDE4MTUxLC0wLjIwNjA2IC0wLjgzMDk1MDEsLTAuMDkzNTMgLTAuNDg5MTg4LDAuMTEyNTI3IC0wLjIyNzAzOSwwLjU5NDY1NCAtMC43MDY5NCwwLjQ0NzUxNiAtMC40Nzk5MjgsLTAuMTQ3MTM3IDAuMDA3NywtMC4zOTk1IC0wLjMzNDM1NCwtMC43NjY4NzYgLTAuMzQyMDU0LC0wLjM2NzM3OSAtMC42Mjg1MTgsMC4xMDA1NzEgLTAuNzQxMDQ1LC0wLjM4ODYwNyAtMC4xMTI1MjgsLTAuNDg5MTggMC4zNDk5OTEsLTAuMTkyOTI0IDAuNDk3MTI1LC0wLjY3MjgyNjcgMC4xNDcxNjIsLTAuNDc5OTA3IC0wLjQwMTk4MSwtMC40OTM1NyAtMC4wMzQ2MSwtMC44MzU2MSAwLjM2NzM3NCwtMC4zNDIwNDMgMC4zNDIyOTEsMC4yMDYwNjUgMC44MzE0NTMsMC4wOTM1NCAwLjQyODA0MywtMC4wOTg0NiAwLjI4MDY0MywtMC40Nzk2MDcgMC41NTg2NDEsLTAuNDc0OTA2IHogbSAzLjU2NzIxNjUsMC41MjQ1MTYgYyAwLjA0NTUxLDUuMzZlLTQgMC4xMDA4MDcsMC4wMTI0MyAwLjE3MDAyMiwwLjAzOTI3IDAuNTUzMjcsMC4yMTQ3MzkgLTAuMTc1MjM0LDAuNTQ1ODk0IDAuMjUzNzM1LDAuOTU2MDEzNyAwLjQyODk2OSwwLjQxMDExOCAwLjcyNzQ3MiwtMC4zMzI3NDE3IDAuOTY2ODY3LDAuMjEwMzIzIDAuMjM5MzY5LDAuNTQzMDY1IC0wLjUxMDQzNCwwLjI2MjQzMiAtMC40OTcxMjYsMC44NTU3NjMgMC4wMTMyMywwLjU5MzMzMSAwLjc0OTU5MSwwLjI3ODcyIDAuNTM0ODI5LDAuODMxOTkgLTAuMjE0NzA5LDAuNTUzMjY4IC0wLjU0NTg4OCwtMC4xNzUyNDcgLTAuOTU1OTkyLDAuMjUzNzMgLTAuNDEwMTMxLDAuNDI4OTc3IDAuMzMyMjEsMC43MjY5NzIgLTAuMjEwODQ3LDAuOTY2MzQ4IC0wLjU0MzA1NywwLjIzOTM4IC0wLjI2MTM4MiwtMC41MDk5MzkgLTAuODU0NzM2LC0wLjQ5NjYwOSAtMC41OTMzMjgsMC4wMTMzMyAtMC4yNzkyMTUsMC43NDkwNzIgLTAuODMyNTEsMC41MzQzMzQgQyA5LjM0NTQ4NDgsMTIuNzY0NTQzIDEwLjA3Mzk4NywxMi40MzMzODggOS42NDQ5OTMsMTIuMDIzMjY4IDkuMjE2MDIzOCwxMS42MTMxNDggOC45MTgwMjM4LDEyLjM1NjAwOCA4LjY3ODY1NDYsMTEuODEyOTQ1IDguNDM5Mjg2NywxMS4yNjk4OCA5LjE4ODU1OTgsMTEuNTUxMDMyIDkuMTc1Mjc3OCwxMC45NTc3MDEgOS4xNjE3ODc4LDEwLjM2NDM3IDguNDI1Njg2NywxMC42Nzg0NjIgOC42NDA0MjI1LDEwLjEyNTE5MiA4Ljg1NTE1ODgsOS41NzE5MjIzIDkuMTg2ODEzOCwxMC4zMDA5NTUgOS41OTY5NDUsOS44NzE5NzggMTAuMDA3MDQ4LDkuNDQzMDAxMyA5LjI2NDE3NzgsOS4xNDQ0OTAzIDkuODA3MjYyLDguOTA1MTE0MyBjIDAuNTQzMDU1LC0wLjIzOTM3NyAwLjI2MTkxLDAuNTA5OTM5IDAuODU1MjM3LDAuNDk2NjA5IDAuNTE5MTkyLC0wLjAxMTY3IDAuMzQzNDI5LC0wLjU3NjQwOCAwLjY2MTk4NywtMC41NzM2MDggeiBtIC0zLjg4MTQwOTUsMC4yNTUyOCBjIC0wLjQxNzk4OCwtMS41OGUtNCAtMC43NTY5NDYsMC4zMzg1NjQgLTAuNzU3MDc4LDAuNzU2NTQ0NyAtMS41OWUtNCwwLjQxODE4MiAwLjMzODkwNSwwLjc1NzIxOSAwLjc1NzA3OCwwLjc1NzA2IDAuNDE3OTYzMSwtMS40OGUtNCAwLjc1NjY4MiwtMC4zMzkwOTUgMC43NTY1MjM5LC0wLjc1NzA2IEMgOC4xOTk0Njc1LDkuNDIyMTgwMyA3Ljg2MDgyNzYsOS4wODM1NDczIDcuNDQzMDc2NSw5LjA4MzM5OTMgWiBNIDEwLjY5NjYzLDkuODA4NDIxIGMgLTAuNjE1Njg0LDQuMmUtNSAtMS4xMTQ4NDYsMC40OTg5ODMgLTEuMTE1MTksMS4xMTQ2NjEgLTIuMzhlLTQsMC42MTYwODIgMC40OTkxMDksMS4xMTU2NSAxLjExNTE5LDEuMTE1NjkyIDAuNjE2MjY4LDIuMjJlLTQgMS4xMTU5MDcsLTAuNDk5NDI1IDEuMTE1NjY5LC0xLjExNTY5MiAwLC0wLjYxNTg2NiAtMC40OTk3OTgsLTEuMTE0ODgzIC0xLjExNTY2OSwtMS4xMTQ2NjEgeiIKICAgICAgIHN0eWxlPSJvcGFjaXR5OjE7ZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxO3N0cm9rZTojZWVlZWVlO3N0cm9rZS13aWR0aDowO3N0cm9rZS1taXRlcmxpbWl0OjEwO3N0cm9rZS1kYXNoYXJyYXk6bm9uZTtzdHJva2UtZGFzaG9mZnNldDoxMS4yMzY0MjM0OTtzdHJva2Utb3BhY2l0eToxIgogICAgICAgaW5rc2NhcGU6Y29ubmVjdG9yLWN1cnZhdHVyZT0iMCIKICAgICAgIHNvZGlwb2RpOm5vZGV0eXBlcz0iY2NjY2NjY2NjY2NjY3NjY2NjY3NjY2NjY2NjY2NjY2NjY3Njc2NjY2NjY2NjY2NjY2NjY2NjY2NjY3NjY2NjY2NjY2NjY2NjYyIgLz4KICA8L2c+Cjwvc3ZnPgo="};
 document.querySelectorAll('img[data-icon]').forEach((i) => { i.src = ICON[i.dataset.icon]; });
+const IMG = {};
+for (const k in ICON) { IMG[k] = new Image(); IMG[k].src = ICON[k]; }
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const rid = (n = 5) => Array.from({ length: n }, () => 'bcdfghjklmnpqrstvwxz2456789'[Math.random() * 27 | 0]).join('');
 const fmt = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR');
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- réglages ----------
 const UNNEEDED = 6;        // secondes de jeu = 10 min (--scale-down-unneeded-time)
@@ -269,9 +137,6 @@ const LEVELS = [
       { t: 23, pods: [P(3, 'db'), P(2, 'api'), P(2, 'api')] },
       { t: 33, pods: rep(4, 2, 'web'), msg: 'Dernière vague : 4 Pods de 2 CPU.' },
     ],
-    brief: `<p>Un seul <b>node group A</b> : des Nodes identiques de <b>4 CPU</b>. Quand des Pods restent en <code>Pending</code>, clique <b>+1 Node</b>. Le Node démarre, rejoint le cluster, tire les images, puis le scheduler y place les Pods.</p>
-      <ul><li>Regarde la barre de chaque Node : chaque Pod y occupe ses <b>requests</b>. La fine barre verte dessous, c'est l'usage réel : l'autoscaler l'ignore.</li>
-      <li>Les Nodes en démarrage comptent : le panneau indique les Pods déjà « couverts ». Ajouter un Node sans Pod à y mettre, c'est un <b>Node inutile</b>.</li></ul>`,
     lesson: `<p><b>À retenir :</b> le provisioning ajoute des Nodes pour que les Pods en Pending deviennent schedulables. Cluster Autoscaler simule le scheduler sur un Node modèle du groupe et compte en <b>requests</b>, pas en usage réel.</p>`,
     src: ['na', 'faqUp', 'res'],
   },
@@ -286,9 +151,6 @@ const LEVELS = [
       { t: 30, pods: rep(8, 2, 'web') },
       { t: 40, pods: [P(3, 'db'), P(1, 'cron')] },
     ],
-    brief: `<p>Deux node groups : <b>A (4 CPU)</b> et <b>B (16 CPU)</b>. Pour chaque groupe, le panneau simule les Pods en attente sur un Node modèle : combien tiennent, et combien de CPU resteraient inutilisés.</p>
-      <ul><li>Le cadre vert désigne le choix de l'expander par défaut, <code>least-waste</code> : le groupe qui laisse le moins de CPU inutilisé.</li>
-      <li>Chaque Node a un coût fixe : un gros Node bien rempli revient moins cher que quatre petits.</li></ul>`,
     lesson: `<p><b>À retenir :</b> quand plusieurs node groups conviennent, un <b>expander</b> choisit. Par défaut <code>least-waste</code> garde le groupe qui laisse le moins de CPU inutilisé. Un Pod plus gros que le Node modèle d'un groupe ne déclenche jamais ce groupe.</p>`,
     src: ['faqUp', 'faqExp'],
   },
@@ -305,11 +167,6 @@ const LEVELS = [
       { t: 38, pods: [P(1, 'worker', { life: 10 }), P(1, 'worker', { life: 10 }), P(2, 'worker', { life: 12 })] },
       { t: 47, pods: rep(4, 2, 'web'), msg: 'Piège 4 : le max du node group (5 Nodes) bloque l\'ajout.' },
     ],
-    brief: `<p>Les Nodes mettent maintenant <b>6 s</b> à arriver (démarrage, join, pull des images). Quatre pièges vont se présenter :</p>
-      <ul><li><b>requests: {}</b> : le Pod ne compte pour rien. Clique-le pour lui ajouter des requests (le Deployment recrée le Pod).</li>
-      <li><b>Pending sans solution</b> (nodeSelector, volume dans une autre zone) : ajouter un Node ne sert à rien. Ne joue pas.</li>
-      <li><b>Délai</b> : les <b>Pods de réserve</b> (<code>priority: -10</code>) gardent de la place ; un vrai Pod les évince et prend leur place tout de suite.</li>
-      <li><b>Plafond</b> : le node group ne dépasse pas son <code>max</code>.</li></ul>`,
     lesson: `<p><b>À retenir :</b> un Pod sans requests ne déclenche rien ; un Pending dû à une contrainte qu'aucun Node du groupe ne peut porter ne déclenche pas de scale-up (<code>pod didn't trigger scale-up</code>) ; le démarrage d'un Node se compte en minutes, d'où les Pods de réserve à priorité négative (et bientôt l'API CapacityBuffer) ; et le <code>max</code> d'un groupe, la limite d'une NodePool ou un quota cloud plafonnent tout.</p>`,
     src: ['res', 'faqNoUp', 'sc', 'overprov'],
   },
@@ -330,10 +187,6 @@ const LEVELS = [
       { t: 32, pods: rep(2, 2, 'web'), msg: 'Petit pic : garde de quoi les placer.' },
       { t: 42, pods: [P(1, 'cron')] },
     ],
-    brief: `<p>La nuit tombe, les Pods se terminent. À toi de <b>retirer les Nodes</b> qui ne servent plus : clique un Node pour le supprimer.</p>
-      <ul><li>Règle de Cluster Autoscaler : requests <b>sous 50 %</b> de l'allocatable pendant <b>10 min</b> (la barre verte sous le Node), et tous ses Pods doivent tenir ailleurs.</li>
-      <li>Certains Pods (🔒) bloquent la suppression : PodDisruptionBudget, Pod sans controller, <code>emptyDir</code>, <code>safe-to-evict: "false"</code>.</li>
-      <li>Le node group garde au moins son <code>min</code> (2).</li></ul>`,
     lesson: `<p><b>À retenir :</b> Cluster Autoscaler retire un Node dont les requests restent sous 50 % pendant 10 min, si ses Pods tiennent ailleurs. Un PDB qui n'autorise aucune interruption, un Pod sans controller, un stockage local ou <code>safe-to-evict: "false"</code> le gardent en vie, et la facture continue.</p>`,
     src: ['faqDown', 'faqBlock', 'pdb'],
   },
@@ -350,10 +203,6 @@ const LEVELS = [
       { t: 42, pods: [P(6, 'ml')] },
       { t: 52, pods: [P(8, 'ml'), P(8, 'ml')], msg: 'Gros pic : 16 CPU de plus. Surveille limits.cpu de la NodePool.' },
     ],
-    brief: `<p>Plus de node groups. Une <b>NodePool</b> décrit des contraintes : tailles autorisées, zones, et une limite de CPU totale. Pour les Pods en attente, tu lances une <b>NodeClaim</b> de la taille de ton choix ; elle devient un Node.</p>
-      <ul><li>Le panneau additionne les requests des Pods non couverts et propose la taille ajustée (cadre vert).</li>
-      <li>Un Pod lié à un volume en zone b demande un Node en zone b : bascule la zone.</li>
-      <li><code>limits.cpu</code> plafonne la somme des CPU de la NodePool.</li></ul>`,
     lesson: `<p><b>À retenir :</b> Karpenter n'a pas de node groups. Il croise les requests et contraintes des Pods en attente avec la NodePool, calcule la forme de la machine, la représente par une <b>NodeClaim</b> qui devient un Node. La NodePool a ses propres plafonds (<code>limits</code>).</p>`,
     src: ['na', 'np', 'nc'],
   },
@@ -373,11 +222,6 @@ const LEVELS = [
       { t: 28, pods: [], drift: ['b'], msg: 'NodePool modifiée : zone In [b]. Les Nodes en zone a sont drifted.' },
       { t: 44, pods: [P(4, 'api')] },
     ],
-    brief: `<p>Karpenter consolide : il <b>supprime</b> un Node dont les Pods tiennent ailleurs, ou le <b>remplace</b> par un modèle moins cher. Clique un Node, puis choisis l'action dans le panneau.</p>
-      <ul><li><code>consolidateAfter</code> : un Node dont les Pods viennent de changer attend un peu.</li>
-      <li><code>budgets: nodes: 1</code> : une seule interruption à la fois. Chaque Pod évincé redémarre.</li>
-      <li>🔒 <code>karpenter.sh/do-not-disrupt</code> et les PDB bloquent.</li>
-      <li>Durée de vie : un Node <b>expiré</b> (<code>expireAfter</code>) ou <b>drifted</b> (il ne correspond plus à la NodePool) doit être remplacé.</li></ul>`,
     lesson: `<p><b>À retenir :</b> Karpenter supprime ou remplace des Nodes pour réduire le coût, et gère leur durée de vie : expiration (<code>expireAfter</code>, 720h par défaut) et drift. Les disruption budgets, <code>consolidateAfter</code> et <code>do-not-disrupt</code> évitent de redémarrer tes Pods en continu.</p>`,
     src: ['dis', 'np', 'pdb'],
   },
@@ -419,7 +263,7 @@ function newGame(i) {
   const lv = L();
   G = { t: 0, slo: 100, cost: 0, nodes: [], pods: [], log: [], nid: 0, waves: lv.waves.map((w) => ({ ...w, done: false })),
     over: false, paused: true, zone: 'a', reserve: false, sel: null, zones: lv.pool ? [...lv.pool.zones] : null,
-    stats: { pendSec: 0, useless: 0, disrupted: 0, peak: 0, preempt: 0, flagSec: 0 }, banner: null };
+    stats: { pendSec: 0, useless: 0, disrupted: 0, peak: 0, preempt: 0, flagSec: 0 }, banner: null, floats: [], parts: [], ghosts: [], shake: 0 };
   for (const s of lv.start) {
     const n = addNode(lv.mode === 'ca' ? lv.groups.find((g) => g.id === s.g) : s, true);
     if (s.exp) n.exp = s.exp;
@@ -611,11 +455,6 @@ function startDrain(n, why) {
   log('g', `Normal  ${why}  node/${n.name} : drain`);
   sfx.down();
 }
-function refuse(n, msg) {
-  if (n) { floatAt(n, msg, '#ff9f1c'); const el = nodeEls.get(n.id); if (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
-  else floatAt(null, msg, '#ff9f1c');
-  sfx.no();
-}
 function fixRequests(p) {
   if (p.r > 0 || p.st !== 'run') return;
   const n = nodeById(p.node);
@@ -655,7 +494,7 @@ function step(dt) {
   for (const n of G.nodes) {
     if (n.st === 'boot') {
       n.bt += dt;
-      if (n.bt >= n.boot) { n.st = 'ready'; n.last = G.t; log('g', `Normal  NodeReady  node/${n.name}`); sfx.ready(); }
+      if (n.bt >= n.boot) { n.st = 'ready'; n.last = G.t; log('g', `Normal  NodeReady  node/${n.name}`); sfx.ready(); burst(n.x + n.w / 2, n.y + n.h / 2, '#3ddc97'); }
     } else if (n.st === 'ready') {
       if (n.replacedBy) { const m = nodeById(n.replacedBy); if (m && m.st === 'ready') startDrain(n, 'Remplacement prêt'); }
       if (n.exp != null) { n.exp -= dt; if (n.exp <= 0 && !n.flag) { n.flag = 'expired'; log('w', `Normal  Expired  node/${n.name} : expireAfter atteint`); } }
@@ -664,7 +503,7 @@ function step(dt) {
       n.dt += dt;
       if (n.dt >= DRAIN) {
         podsOn(n).forEach((p) => evict(p, `Evicted (drain node/${n.name})`));
-        n.st = 'gone';
+        n.st = 'gone'; G.ghosts.push({ x: n.x, y: n.y, w: n.w, h: n.h, t: 0 }); burst(n.x + n.w / 2, n.y + n.h / 2, '#9fb4e8');
         log('n', `Normal  RemovingNode  node/${n.name} supprimé`);
         if (G.sel === n.id) G.sel = null;
       }
@@ -718,9 +557,9 @@ function finish(win, why) {
     ['Nodes au maximum', s.peak],
   ];
   if (lv.reserve) rows.push(['Pods de réserve évincés', s.preempt]);
-  if (lv.mode === 'k' && LV === 5) rows.push(['Nodes drifted ou expirés restants', G.nodes.filter((n) => live(n) && n.flag).length]);
+  if (lv.mode === 'k' && LV === 5) rows.push(['Nodes orange (drifted, expirés) restants', G.nodes.filter((n) => live(n) && n.flag).length]);
   $('eStats').innerHTML = rows.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
-  $('eLesson').innerHTML = lv.lesson;
+  $('eLesson').innerHTML = lv.lesson.replace(/<\/?p>/g, '');
   $('eSrc').innerHTML = 'Sources : ' + lv.src.map((k2) => `<a href="${SRC[k2][1]}" target="_blank" rel="noopener">${SRC[k2][0]}</a>`).join(' · ');
   $('eNext').hidden = !(win && LV < LEVELS.length - 1);
   $('end').hidden = false;
@@ -736,136 +575,17 @@ function starHelp(k) {
   return `Pour ★★★ : ${miss.join(', ')}.`;
 }
 
-// ---------- rendu ----------
-function log(cls, text) {
-  G.log.unshift({ cls, text: `[${mmss(G.t)}] ${text}` });
-  G.log.length = Math.min(G.log.length, 30);
-  G.logDirty = true;
-}
-function setBanner(msg) { G.banner = { msg, t: G.t }; $('banner').textContent = msg; }
-function floatAt(n, text, color) {
-  const el = document.createElement('div');
-  el.className = 'float'; el.textContent = text; el.style.color = color;
-  const ne = n && nodeEls.get(n.id);
-  const r = ne ? ne.getBoundingClientRect() : $('clusterBox').getBoundingClientRect();
-  el.style.left = Math.min(innerWidth - 120, Math.max(120, r.left + r.width / 2)) + 'px';
-  el.style.top = (r.top + (ne ? 10 : 40)) + 'px';
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1700);
-}
-function sync(parent, items, key, make, upd) {
-  const map = parent._m || (parent._m = new Map());
-  const seen = new Set();
-  items.forEach((it, i) => {
-    const k = key(it); seen.add(k);
-    let el = map.get(k);
-    if (!el) { el = make(it); map.set(k, el); }
-    upd(el, it);
-    if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
-  });
-  for (const [k, el] of map) if (!seen.has(k)) { el.remove(); map.delete(k); }
-  return map;
-}
-const nodeEls = new Map();
-function podTags(p) {
-  let t = '';
-  if (p.r === 0) t += '<span class="tag r">requests: {}</span>';
-  if (p.sel) t += '<span class="tag o">nodeSelector: gpu=true</span>';
-  if (p.pv) t += `<span class="tag o">PV zone ${p.pv}</span>`;
-  if (p.res) t += '<span class="tag">priority: -10</span>';
-  if (p.block) t += `<span class="tag">🔒 ${BLOCK[p.block].tag}</span>`;
-  return t;
-}
-function render() {
-  const lv = L();
-  // HUD
-  $('lvName').innerHTML = `Niveau ${LV + 1}/${LEVELS.length} · ${esc(lv.title)}<small>${lv.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter'}</small>`;
-  $('gTime').querySelector('i').style.width = `${100 - G.t / lv.dur * 100}%`;
-  $('tTime').textContent = `${Math.ceil(lv.dur - G.t)} s`;
-  $('gSlo').querySelector('i').style.width = `${G.slo}%`;
-  $('gSlo').querySelector('i').style.background = G.slo < 35 ? 'var(--bad)' : G.slo < 70 ? 'var(--warn)' : 'var(--ok)';
-  $('tSlo').textContent = `${Math.round(G.slo)} %`;
-  $('gCost').querySelector('i').style.width = `${Math.max(0, 100 - G.cost / lv.budget * 100)}%`;
-  $('tCost').textContent = `${fmt(G.cost, 1)} / ${lv.budget} €`;
-  if (G.banner && G.t - G.banner.t > 7) { G.banner = null; $('banner').textContent = ''; }
 
-  // Pods en attente
-  const unc = uncovered();
-  const pend = pendings().sort((a, b) => (a.res - b.res) || (a.born - b.born));
-  $('pCount').textContent = pend.filter((p) => !p.res).length;
-  const pe = $('pend');
-  if (!pend.length) { if (!pe._e) { pe.replaceChildren(); pe._m = null; const d = document.createElement('p'); d.className = 'empty'; d.textContent = 'Aucun Pod en attente.'; pe.appendChild(d); pe._e = true; } }
-  else {
-    if (pe._e) { pe.replaceChildren(); pe._e = false; }
-    sync(pe, pend, (p) => p.id, (p) => {
-      const d = document.createElement('div');
-      d.innerHTML = `<img src="${ICON.pod}" alt=""><div><b></b><small class="tg"></small><small class="why"></small></div><span class="r"></span>`;
-      return d;
-    }, (d, p) => {
-      const imp = impossible(p);
-      d.className = 'pchip' + (p.res ? ' res' : '') + (imp ? ' imp' : '') + (p.cov && !imp ? ' cov' : '');
-      d.querySelector('b').textContent = p.name;
-      d.querySelector('.tg').innerHTML = podTags(p);
-      d.querySelector('.why').textContent = imp ? 'aucun Node ajouté ne le résout' : p.res ? 'évincé, attend un Node' : p.cov ? 'couvert : un Node démarre' : `en attente ${Math.floor(p.wait)} s`;
-      d.querySelector('.r').textContent = `${p.r} CPU`;
-    });
-  }
+// ---------- textes des briefings (courts : on joue, on ne lit pas) ----------
+const BRIEF = [
+  ['Des Pods tombent en <b>Pending</b> (en pointillé, en haut).', 'Touche <b>+ Node</b> : le Node démarre, rejoint le cluster, tire les images, puis le scheduler y pose les Pods.', 'Chaque Pod occupe ses <b>requests</b> en cases CPU. La fine barre verte, c\'est l\'usage réel : l\'autoscaler l\'ignore.', 'Un Node sans Pod à accueillir, c\'est un <b>Node inutile</b> qui coûte.'],
+  ['Deux node groups : <b>A (4 CPU)</b> et <b>B (16 CPU)</b>.', 'Chaque bouton simule les Pods en attente sur un Node modèle : combien tiennent, combien de CPU restent vides.', 'Le bouton vert, c\'est le choix de <code>least-waste</code> : le moins de CPU inutilisé.'],
+  ['Les Nodes mettent <b>6 s</b> à arriver.', '<code>requests: {}</code> (Pod rouge sur un Node) : touche-le pour lui ajouter des requests.', 'Pod orange : nodeSelector ou volume en zone b, <b>aucun Node ajouté ne le résout</b>. Ne joue pas.', '<b>Réserve -10</b> : des Pods à priorité négative gardent la place, un vrai Pod les évince tout de suite.', 'Le node group s\'arrête à son <code>max</code>.'],
+  ['La charge baisse : touche un Node <b>vert</b> pour le supprimer.', 'Vert = requests sous 50 % pendant 10 min, et ses Pods tiennent ailleurs.', '🔒 PDB, Pod sans controller, <code>emptyDir</code>, <code>safe-to-evict: "false"</code> bloquent.', 'Le groupe garde son <code>min</code> (2).'],
+  ['Plus de node groups : une <b>NodePool</b>. Choisis la taille de chaque machine (NodeClaim).', 'Le bouton vert est la taille ajustée à la somme des requests en attente.', 'Un Pod lié à un volume en zone b veut un Node en <b>zone b</b> : change de zone.', '<code>limits.cpu</code> plafonne la NodePool.'],
+  ['Touche un Node, puis <b>Supprimer</b> ou <b>→ N CPU</b> (remplacement moins cher).', '<code>consolidateAfter</code> : un Node qui vient de changer attend. <code>budgets: nodes: 1</code> : une interruption à la fois.', '🔒 <code>do-not-disrupt</code> et PDB bloquent.', 'Orange = <b>drifted</b> ou <b>expiré</b> : remplace-le.'],
+];
 
-  // Nodes
-  const nodes = G.nodes.filter(live);
-  $('nCount').textContent = `${nodes.length} Node${nodes.length > 1 ? 's' : ''}`;
-  $('cpuTot').textContent = `${nodes.reduce((a, n) => a + req(n), 0)} / ${nodes.reduce((a, n) => a + n.cpu, 0)} CPU demandés`;
-  sync($('cluster'), nodes, (n) => n.id, (n) => {
-    const d = document.createElement('div');
-    d.dataset.id = n.id;
-    d.innerHTML = `<div class="nh"><img src="${ICON.node}" alt=""><b></b><span class="cpu"></span></div><div class="meta"></div><div class="zero"></div><div class="bar"></div><div class="use"><i></i></div><div class="st"></div>`;
-    d.style.setProperty('--c', n.cpu);
-    d.querySelector('.bar').style.setProperty('--cell', `${100 / n.cpu}%`);
-    d.tabIndex = 0;
-    nodeEls.set(n.id, d);
-    return d;
-  }, (d, n) => {
-    const r = req(n), u = usage(n), cand = lv.mode === 'ca' && n.st === 'ready' && n.un >= UNNEEDED;
-    d.className = 'node' + (n.st === 'boot' ? ' boot' : '') + (n.st === 'drain' ? ' drain' : '') + (u > n.cpu ? ' over' : '') + (n.flag ? ' flag' : '') + (cand ? ' cand' : '') + (G.sel === n.id ? ' sel' : '') + (d.classList.contains('shake') ? ' shake' : '');
-    d.querySelector('b').textContent = n.st === 'boot' && lv.mode === 'k' ? `NodeClaim ${n.name}` : n.name;
-    d.querySelector('.cpu').textContent = `${r}/${n.cpu} CPU`;
-    d.querySelector('.meta').textContent = (lv.mode === 'ca' ? `node group ${n.g} · ` : 'NodePool default · ') + `zone ${n.zone} · ${fmt(price(n.cpu), 2)} €/s`;
-    const zp = podsOn(n).filter((p) => p.r === 0);
-    sync(d.querySelector('.zero'), zp, (p) => p.id, (p) => { const s = document.createElement('span'); s.className = 'zpod'; s.dataset.pod = p.id; s.title = 'Clique pour ajouter des requests'; return s; }, (s, p) => { s.textContent = `${p.name} requests: {} · usage ${p.u} CPU`; });
-    const segs = podsOn(n).filter((p) => p.r > 0).sort((a, b) => (a.res - b.res) || (a.born - b.born));
-    sync(d.querySelector('.bar'), segs, (p) => p.id, () => { const s = document.createElement('div'); s.innerHTML = `<img src="${ICON.pod}" alt=""><span></span>`; return s; }, (s, p) => {
-      s.className = 'seg' + (p.res ? ' res' : '') + (p.block ? ' lock' : '');
-      s.style.width = `${p.r / n.cpu * 100}%`;
-      s.title = `${p.name} · requests: cpu: ${p.r} · usage ${p.u} CPU${p.block ? ' · ' + BLOCK[p.block].tag : ''}${p.res ? ' · priority: -10' : ''}`;
-      s.querySelector('span').textContent = p.r / n.cpu > .14 ? p.r : '';
-      s.querySelector('img').style.display = p.r / n.cpu > .09 ? '' : 'none';
-    });
-    d.querySelector('.use i').style.width = `${Math.min(100, u / n.cpu * 100)}%`;
-    const st = d.querySelector('.st');
-    let html = '';
-    if (n.st === 'boot') {
-      const ph = [['démarrage', .45], ['join', .2], ['pull des images', .35]];
-      let acc = 0; const f = n.bt / n.boot;
-      html = '<div class="prog">' + ph.map(([, w]) => { const v = Math.max(0, Math.min(1, (f - acc) / w)); acc += w; return `<i style="--f:${w}"><b style="width:${v * 100}%"></b></i>`; }).join('') + '</div>';
-      acc = 0; let cur = ph[ph.length - 1][0]; for (const [nm, w] of ph) { if (f < acc + w) { cur = nm; break; } acc += w; }
-      html += `<span>${cur}…</span>`;
-    } else if (n.st === 'drain') html = '<span>drain : éviction des Pods…</span>';
-    else if (n.flag) html = `<span style="color:var(--orange)">${n.flag === 'drifted' ? 'drifted : zone hors NodePool' : 'expiré : expireAfter atteint'}</span>`;
-    else if (n.replacedBy) html = '<span>remplacement en démarrage…</span>';
-    else if (u > n.cpu) html = `<span style="color:var(--bad)">usage ${fmt(u)} CPU &gt; ${n.cpu} : CPU saturé</span>`;
-    else if (lv.mode === 'ca') {
-      const ratio = r / n.cpu;
-      html = ratio < .5 ? `<span style="color:${cand ? 'var(--ok)' : 'inherit'}">${cand ? 'candidat au scale-down' : `sous 50 % : ${Math.floor(n.un / UNNEEDED * 10)}/10 min`}</span><div class="timer"><i style="width:${Math.min(100, n.un / UNNEEDED * 100)}%"></i></div>` : `<span>requests ${Math.round(ratio * 100)} %</span>`;
-    } else {
-      const c = kConsolidable(n);
-      html = c ? `<span style="color:var(--ok)">${c}</span>` : `<span>requests ${Math.round(r / n.cpu * 100)} %${n.exp != null ? ` · expire dans ${Math.ceil(n.exp)} s` : ''}</span>`;
-    }
-    if (st._h !== html) { st.innerHTML = html; st._h = html; }
-  });
-
-  renderPanel(unc);
-  if (G.logDirty) { G.logDirty = false; $('log').innerHTML = G.log.slice(0, 5).map((l) => `<div class="${l.cls}">${esc(l.text)}</div>`).join(''); }
-}
 function kConsolidable(n) {
   if (n.st !== 'ready' || n.replacedBy || n.flag) return '';
   if (blockers(n, ['pdb', 'dnd']).length) return '';
@@ -876,78 +596,419 @@ function kConsolidable(n) {
   if (L().pool.sizes.some((s) => s >= r && price(s) < price(n.cpu))) return 'consolidable : remplacer';
   return '';
 }
-function renderPanel(unc) {
-  const lv = L(), pn = $('panel');
-  let html = '';
+
+// ---------- canvas ----------
+const C = $('c'), X = C.getContext('2d');
+let W = 0, H = 0, LAY = null, HIT = [];
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  C.width = W * dpr; C.height = H * dpr; C.style.width = W + 'px'; C.style.height = H + 'px';
+  X.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize);
+resize();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function rr(x, y, w, h, r) { X.beginPath(); X.roundRect ? X.roundRect(x, y, w, h, r) : X.rect(x, y, w, h); }
+function txt(s, x, y, size, color, align = 'left', weight = 700, font = "'Chakra Petch',system-ui") {
+  X.font = `${weight} ${size}px ${font}`; X.fillStyle = color; X.textAlign = align; X.textBaseline = 'middle'; X.fillText(s, x, y);
+}
+function fit(s, max, size, weight = 700) {
+  X.font = `${weight} ${size}px 'Chakra Petch',system-ui`;
+  if (X.measureText(s).width <= max) return s;
+  while (s.length > 1 && X.measureText(s + '…').width > max) s = s.slice(0, -1);
+  return s + '…';
+}
+function wrap(s, max, size) {
+  X.font = `700 ${size}px 'Chakra Petch',system-ui`;
+  const out = []; let line = '';
+  for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (X.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line);
+  return out;
+}
+const hit = (x, y, w, h, fn) => HIT.push({ x, y, w, h, fn });
+
+function layout() {
+  const portrait = H > W * 1.05;
+  const hud = portrait ? 96 : 60;
+  let ctrl, areaW;
+  if (portrait) { const ch = clamp(H * .24, 160, 220); ctrl = { x: 8, y: H - ch - 8, w: W - 16, h: ch }; areaW = W; }
+  else { const cw = clamp(W * .25, 220, 310); ctrl = { x: W - cw - 8, y: hud + 6, w: cw, h: H - hud - 14 }; areaW = W - cw - 8; }
+  const pend = { x: 8, y: hud + 6, w: areaW - 16, h: clamp(H * .12, 66, 92) };
+  const bottom = portrait ? ctrl.y - 6 : H - 8;
+  const clus = { x: 8, y: pend.y + pend.h + 8, w: areaW - 16, h: bottom - (pend.y + pend.h + 8) - 26 };
+  return { portrait, hud, ctrl, pend, clus, tick: { x: 12, y: clus.y + clus.h + 13, w: clus.w } };
+}
+function layoutNodes(nodes, R) {
+  let best = null;
+  for (let c = Math.round(clamp(Math.min(R.w, R.h) / 5, 30, 64)); c >= 6; c -= 1) {
+    const pad = 6, head = clamp(c * .75, 20, 28), gap = 10;
+    let x = 0, y = 0, rowH = 0; const pos = []; const rows = [[]];
+    for (const n of nodes) {
+      const cols = Math.min(n.cpu, 8), rws = Math.ceil(n.cpu / 8);
+      const w = Math.max(cols * c + pad * 2, 92), h = head + rws * c + pad * 2 + 12;
+      if (x + w > R.w && x > 0) { x = 0; y += rowH + gap; rowH = 0; rows.push([]); }
+      const p = { x, y, w, h, c, pad, head }; pos.push(p); rows[rows.length - 1].push(p);
+      x += w + gap; rowH = Math.max(rowH, h);
+    }
+    best = { pos, rows, c };
+    if (y + rowH <= R.h) {
+      // centrer chaque rangée et l'ensemble verticalement
+      const totalH = y + rowH, oy = R.y + Math.max(0, (R.h - totalH) / 2.4);
+      for (const row of rows) { const rw = row.reduce((a, p) => a + p.w, 0) + gap * (row.length - 1); const ox = R.x + (R.w - rw) / 2; row.forEach((p) => { p.x += ox; p.y += oy; }); }
+      return best;
+    }
+  }
+  best.pos.forEach((p) => { p.x += R.x; p.y += R.y; });
+  return best;
+}
+
+// ---------- effets ----------
+function floatAt(n, text, color) {
+  if (!G) return;
+  const ok = n && n.x != null;
+  const x = ok ? n.x + n.w / 2 : (LAY ? LAY.clus.x + LAY.clus.w / 2 : W / 2);
+  const y = ok ? n.y + 10 : (LAY ? LAY.clus.y + 40 : H / 2);
+  G.floats.push({ x, y, text, color, t: 0 });
+}
+function burst(x, y, color, k = 16) {
+  if (!G || x == null || isNaN(x)) return;
+  if (reduced) k = 3;
+  for (let i = 0; i < k; i++) { const a = Math.random() * 7, v = 60 + Math.random() * 140; G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, t: 0, life: .6 + Math.random() * .4, color }); }
+}
+function refuse(n, msg) {
+  floatAt(n, msg, '#ff9f1c');
+  if (n) n.shake = .35; else G.shake = 6;
+  sfx.no();
+}
+function log(cls, text) { G.log.unshift({ cls, text: `[${mmss(G.t)}] ${text}`, t: G.t }); G.log.length = Math.min(G.log.length, 30); }
+function setBanner(msg) { G.banner = { msg, t: G.t }; }
+
+// ---------- dessin ----------
+const COL = { blue: '#326ce5', ok: '#3ddc97', warn: '#ffd23f', bad: '#ff5470', orange: '#ff9f1c', mute: '#9fb4e8', panel: '#0c1838', line: '#1f3470' };
+function ease(o, k, tx, dt) { o[k] = o[k] == null ? tx : o[k] + (tx - o[k]) * Math.min(1, dt * 10); }
+function drawIcon(img, x, y, s, alpha = 1, grey = false) {
+  if (!img.complete) return;
+  X.save(); X.globalAlpha *= alpha; if (grey) X.filter = 'grayscale(1) brightness(.8)';
+  X.drawImage(img, x - s / 2, y - s / 2, s, s); X.restore();
+}
+function gauge(x, y, w, h, v, label, val, color) {
+  rr(x, y, w, h, h / 2); X.fillStyle = '#ffffff14'; X.fill();
+  if (v > 0) { rr(x, y, Math.max(h, w * clamp(v, 0, 1)), h, h / 2); X.fillStyle = color; X.fill(); }
+  X.save(); X.shadowColor = '#000'; X.shadowBlur = 3;
+  txt(label, x + 8, y + h / 2, 12, '#fff', 'left', 700);
+  txt(val, x + w - 8, y + h / 2, 12, '#fff', 'right', 700); X.restore();
+}
+function button(x, y, w, h, o) {
+  const { on, hot, fn, dis } = o;
+  X.save();
+  if (hot && !dis) { X.shadowColor = COL.ok; X.shadowBlur = 16 + Math.sin(G.t * 6) * 6; }
+  rr(x, y, w, h, 12); X.fillStyle = dis ? '#1a2442' : on ? COL.blue : '#132559'; X.fill();
+  X.lineWidth = hot && !dis ? 3 : 1.5; X.strokeStyle = dis ? '#2a3555' : hot ? COL.ok : COL.blue; X.stroke();
+  X.restore();
+  if (fn && !dis) hit(x, y, w, h, fn);
+}
+
+function draw(dt) {
+  HIT = [];
+  LAY = layout();
+  const lv = L(), { hud, ctrl, pend, clus } = LAY;
+  // fond
+  const g = X.createRadialGradient(W / 2, H * .45, 40, W / 2, H * .45, Math.max(W, H) * .8);
+  g.addColorStop(0, '#0d1d4a'); g.addColorStop(1, '#050a18');
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.save();
+  if (G.shake > 0) X.translate((Math.random() - .5) * G.shake, (Math.random() - .5) * G.shake);
+
+  // HUD
+  const title = `${LV + 1}/${LEVELS.length} · ${lv.title}`;
+  const rightRoom = 160;
+  if (LAY.portrait) {
+    txt(fit(title, W - rightRoom - 12, 17), 12, 22, 17, '#fff');
+    txt(lv.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter', 12, 42, 12, COL.mute, 'left', 500);
+    const gw = (W - 24 - 16) / 3;
+    gauge(12, 62, gw, 22, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
+    gauge(20 + gw, 62, gw, 22, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 35 ? COL.bad : G.slo < 70 ? COL.warn : COL.ok);
+    gauge(28 + gw * 2, 62, gw, 22, 1 - G.cost / lv.budget, '€', `${fmt(G.cost, 0)}/${lv.budget}`, COL.warn);
+  } else {
+    const tw = clamp(W * .26, 190, 330);
+    txt(fit(title, tw, 18), 12, 22, 18, '#fff');
+    txt(lv.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter', 12, 44, 12, COL.mute, 'left', 500);
+    const gx = tw + 24, gw = (W - gx - rightRoom - 16) / 3;
+    gauge(gx, 18, gw, 24, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
+    gauge(gx + gw + 8, 18, gw, 24, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 35 ? COL.bad : G.slo < 70 ? COL.warn : COL.ok);
+    gauge(gx + 2 * (gw + 8), 18, gw, 24, 1 - G.cost / lv.budget, 'budget €', `${fmt(G.cost, 1)} / ${lv.budget}`, COL.warn);
+  }
+
+  // zone Pending
+  const unc = uncovered();
+  const pods = pendings().sort((a, b) => (a.res - b.res) || (a.born - b.born));
+  const hurt = pods.some((p) => !p.res && !impossible(p) && !p.cov);
+  rr(pend.x, pend.y, pend.w, pend.h, 14); X.fillStyle = hurt ? `rgba(255,84,112,${.1 + .06 * Math.sin(G.t * 8)})` : '#ffffff08'; X.fill();
+  X.setLineDash([6, 5]); X.strokeStyle = hurt ? COL.bad : COL.line; X.lineWidth = 1.5; X.stroke(); X.setLineDash([]);
+  X.save(); X.translate(pend.x + 12, pend.y + pend.h / 2); X.rotate(-Math.PI / 2); txt('Pending', 0, 0, 12, hurt ? COL.bad : COL.mute, 'center'); X.restore();
+  const s = clamp(pend.h - 34, 26, 48);
+  const step0 = Math.min(s + 14, (pend.w - 40) / Math.max(1, pods.length));
+  pods.forEach((p, i) => {
+    const tx = pend.x + 30 + s / 2 + i * step0, ty = pend.y + 10 + s / 2;
+    if (p.x == null) { p.x = tx; p.y = -40; }
+    ease(p, 'x', tx, dt); ease(p, 'y', ty, dt); p.ps = s;
+  });
+  if (!pods.length) txt('aucun Pod en attente', pend.x + pend.w / 2, pend.y + pend.h / 2 + 4, 14, '#ffffff55', 'center', 500);
+
+  // Nodes
+  const nodes = G.nodes.filter(live);
+  const L2 = layoutNodes(nodes, clus);
+  nodes.forEach((n, i) => {
+    const p = L2.pos[i];
+    if (n.x == null) { n.x = p.x; n.y = p.y; n.w = p.w; n.h = p.h; n.pop = 0; }
+    ease(n, 'x', p.x, dt); ease(n, 'y', p.y, dt); ease(n, 'w', p.w, dt); ease(n, 'h', p.h, dt);
+    n.c = p.c; n.pad = p.pad; n.head = p.head; n.pop = Math.min(1, (n.pop || 0) + dt * 4);
+  });
+  // cibles des Pods posés
+  for (const n of nodes) {
+    let k = 0;
+    for (const p of podsOn(n).filter((q) => q.r > 0).sort((a, b) => (a.res - b.res) || (a.born - b.born))) {
+      p.cell = k; k += p.r;
+      const cx = n.x + n.pad + (p.cell % 8) * n.c + n.c / 2, cy = n.y + n.head + n.pad + Math.floor(p.cell / 8) * n.c + n.c / 2;
+      if (p.x == null) { p.x = cx; p.y = cy; }
+      ease(p, 'x', cx, dt); ease(p, 'y', cy, dt);
+    }
+    podsOn(n).filter((q) => q.r === 0).forEach((p, j) => {
+      const cx = n.x + n.w - 14 - j * 26, cy = n.y - 4;
+      if (p.x == null) { p.x = cx; p.y = cy - 30; }
+      ease(p, 'x', cx, dt); ease(p, 'y', cy, dt);
+    });
+  }
+  for (const n of nodes) drawNode(n, lv, dt);
+  // fantômes des Nodes supprimés
+  for (const gh of G.ghosts) {
+    gh.t += dt; const a = 1 - gh.t / .6; if (a <= 0) continue;
+    X.save(); X.globalAlpha = a; X.translate(gh.x + gh.w / 2, gh.y + gh.h / 2); X.scale(1 - gh.t * .6, 1 - gh.t * .6);
+    rr(-gh.w / 2, -gh.h / 2, gh.w, gh.h, 12); X.strokeStyle = COL.bad; X.lineWidth = 2; X.stroke();
+    txt('✕', 0, 0, 34, COL.bad, 'center'); X.restore();
+  }
+  G.ghosts = G.ghosts.filter((gh) => gh.t < .6);
+
+  // Pods en attente (et Pods en vol)
+  for (const p of pods) drawPendingPod(p, s);
+  for (const n of nodes) for (const p of podsOn(n)) {
+    if (p.r === 0) drawZeroPod(p, n);
+    else if (Math.hypot(p.x - (n.x + n.pad + (p.cell % 8) * n.c + n.c / 2), p.y - (n.y + n.head + n.pad + Math.floor(p.cell / 8) * n.c + n.c / 2)) > 3) {
+      drawIcon(IMG.pod, p.x, p.y, Math.max(18, n.c * .9));
+    }
+  }
+
+  // ticker d'events
+  const ev = G.log[0];
+  if (ev) {
+    const a = clamp(1.4 - (G.t - ev.t) / 6, .45, 1);
+    X.save(); X.globalAlpha = a;
+    txt(fit(ev.text, LAY.tick.w, 12, 500), LAY.tick.x, LAY.tick.y, 12, ev.cls === 'w' ? COL.warn : ev.cls === 'e' ? COL.bad : ev.cls === 'g' ? COL.ok : COL.mute, 'left', 500, 'ui-monospace,Menlo,Consolas,monospace');
+    X.restore();
+  }
+
+  // panneau autoscaler
+  drawCtrl(lv, unc);
+
+  // bannière
+  if (G.banner) {
+    const age = G.t - G.banner.t;
+    if (age > 5) G.banner = null;
+    else {
+      const a = Math.min(1, age * 4, (5 - age) * 1.5);
+      const lines = wrap(G.banner.msg, Math.min(clus.w - 40, 620), 17);
+      const bh = lines.length * 22 + 16, by = clus.y + clus.h - bh - 4;
+      X.save(); X.globalAlpha = a;
+      rr(clus.x + clus.w / 2 - Math.min(clus.w - 20, 650) / 2, by, Math.min(clus.w - 20, 650), bh, 12); X.fillStyle = '#0a1534ee'; X.fill(); X.strokeStyle = COL.warn; X.lineWidth = 1.5; X.stroke();
+      lines.forEach((l, i) => txt(l, clus.x + clus.w / 2, by + 19 + i * 22, 17, COL.warn, 'center'));
+      X.restore();
+    }
+  }
+
+  // particules et textes flottants
+  for (const q of G.parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 300 * dt; X.globalAlpha = Math.max(0, 1 - q.t / q.life); X.fillStyle = q.color; X.fillRect(q.x - 2, q.y - 2, 4, 4); }
+  X.globalAlpha = 1;
+  G.parts = G.parts.filter((q) => q.t < q.life);
+  for (const f of G.floats) {
+    f.t += dt; const a = Math.max(0, 1 - f.t / 1.6);
+    X.save(); X.globalAlpha = a; X.font = "700 15px 'Chakra Petch',system-ui";
+    const w = Math.min(X.measureText(f.text).width + 16, W - 16), fx = clamp(f.x, w / 2 + 8, W - w / 2 - 8), fy = f.y - f.t * 30;
+    rr(fx - w / 2, fy - 13, w, 26, 8); X.fillStyle = '#060c1dee'; X.fill();
+    txt(fit(f.text, w - 12, 15), fx, fy, 15, f.color, 'center'); X.restore();
+  }
+  G.floats = G.floats.filter((f) => f.t < 1.6);
+  G.shake = Math.max(0, G.shake - dt * 30);
+  X.restore();
+}
+
+function drawNode(n, lv, dt) {
+  const r = req(n), u = usage(n), over = n.st === 'ready' && u > n.cpu;
+  const cand = lv.mode === 'ca' && n.st === 'ready' && n.un >= UNNEEDED && r / n.cpu < .5;
+  const kc = lv.mode === 'k' ? kConsolidable(n) : '';
+  n.shake = Math.max(0, (n.shake || 0) - dt);
+  const sx = n.shake > 0 ? Math.sin(n.shake * 60) * 6 : 0;
+  X.save();
+  const sc = .6 + .4 * n.pop;
+  X.translate(n.x + n.w / 2 + sx, n.y + n.h / 2); X.scale(sc, sc); X.translate(-n.w / 2, -n.h / 2);
+  if (n.st === 'drain') X.globalAlpha = .5;
+  let stroke = COL.blue;
+  if (n.flag) stroke = COL.orange;
+  else if (cand || kc) stroke = COL.ok;
+  if (over) stroke = COL.bad;
+  if (over || n.flag || cand || kc) { X.shadowColor = stroke; X.shadowBlur = 10 + 6 * Math.sin(G.t * 6); }
+  rr(0, 0, n.w, n.h, 12); X.fillStyle = n.st === 'boot' ? '#0b1840' : '#0f2257'; X.fill();
+  if (n.st === 'boot') X.setLineDash([6, 5]);
+  X.lineWidth = G.sel === n.id ? 3 : 2; X.strokeStyle = G.sel === n.id ? COL.warn : n.st === 'boot' ? '#7f8aa6' : stroke; X.stroke();
+  X.setLineDash([]); X.shadowBlur = 0;
+  // en-tête
+  const hs = n.head - 4;
+  drawIcon(IMG.node, n.pad + hs / 2, n.pad + hs / 2 - 1, hs, n.st === 'boot' ? .5 : 1);
+  const label = `${r}/${n.cpu}`;
+  X.font = "700 12px ui-monospace,Menlo,monospace"; const lw = X.measureText(label).width;
+  txt(label, n.w - n.pad, n.pad + hs / 2, 12, over ? COL.bad : '#fff', 'right', 700, 'ui-monospace,Menlo,monospace');
+  const nm = n.st === 'boot' && lv.mode === 'k' ? 'NodeClaim' : n.flag === 'drifted' ? 'drifted' : n.flag === 'expired' ? 'expiré' : lv.mode === 'ca' ? `groupe ${n.g}` : `zone ${n.zone}`;
+  txt(fit(nm, n.w - n.pad * 2 - hs - lw - 10, 12), n.pad + hs + 4, n.pad + hs / 2, 12, n.flag ? COL.orange : COL.mute);
+  // cases CPU
+  const c = n.c, gx = n.pad, gy = n.head + n.pad;
+  for (let i = 0; i < n.cpu; i++) { rr(gx + (i % 8) * c + 1, gy + Math.floor(i / 8) * c + 1, c - 2, c - 2, 4); X.fillStyle = '#ffffff0c'; X.fill(); }
+  for (const p of podsOn(n).filter((q) => q.r > 0)) {
+    const tx = n.x + n.pad + (p.cell % 8) * c + c / 2, ty = n.y + n.head + n.pad + Math.floor(p.cell / 8) * c + c / 2;
+    if (Math.hypot(p.x - tx, p.y - ty) > 3) continue;
+    for (let k = 0; k < p.r; k++) {
+      const i = p.cell + k;
+      rr(gx + (i % 8) * c + 1, gy + Math.floor(i / 8) * c + 1, c - 2, c - 2, 4);
+      X.fillStyle = p.res ? '#4b5675' : COL.blue; X.fill();
+    }
+    const i0 = p.cell, ix = gx + (i0 % 8) * c + c / 2, iy = gy + Math.floor(i0 / 8) * c + c / 2;
+    drawIcon(IMG.pod, ix, iy, c * .78, p.res ? .5 : 1);
+    if (p.r > 1 && c >= 18) { const i1 = p.cell + 1; if (Math.floor(i1 / 8) === Math.floor(i0 / 8)) txt(String(p.r), gx + (i1 % 8) * c + c / 2, iy, Math.min(15, c * .5), '#fff', 'center'); }
+    if (p.block) txt('🔒', ix + c * .32, iy - c * .3, Math.max(9, c * .34), '#fff', 'center');
+  }
+  // usage réel et minuterie
+  const by = n.h - n.pad - 5;
+  rr(n.pad, by, n.w - n.pad * 2, 4, 2); X.fillStyle = '#ffffff18'; X.fill();
+  if (u > 0) { rr(n.pad, by, (n.w - n.pad * 2) * Math.min(1, u / n.cpu), 4, 2); X.fillStyle = over ? COL.bad : COL.ok; X.fill(); }
+  if (n.st === 'boot') {
+    const f = n.bt / n.boot, ph = [.45, .2, .35]; let acc = 0, x0 = n.pad; const ww = n.w - n.pad * 2;
+    ph.forEach((w) => { const v = clamp((f - acc) / w, 0, 1); rr(x0, by - 2, ww * w - 2, 6, 3); X.fillStyle = '#ffffff18'; X.fill(); if (v > 0) { rr(x0, by - 2, (ww * w - 2) * v, 6, 3); X.fillStyle = COL.warn; X.fill(); } x0 += ww * w; acc += w; });
+    const nm2 = f < .45 ? 'démarrage' : f < .65 ? 'join' : 'pull images';
+    txt(nm2, n.w / 2, gy + Math.ceil(n.cpu / 8) * c / 2, Math.min(14, c * .55 + 4), COL.warn, 'center');
+  } else if (lv.mode === 'ca' && n.st === 'ready' && r / n.cpu < .5 && !cand) {
+    rr(n.pad, by - 7, (n.w - n.pad * 2) * Math.min(1, n.un / UNNEEDED), 3, 2); X.fillStyle = '#3ddc9799'; X.fill();
+  } else if (n.st === 'drain') txt('drain', n.w / 2, gy + Math.ceil(n.cpu / 8) * c / 2, 14, '#fff', 'center');
+  X.restore();
+  if (n.st === 'ready' && !G.over) hit(n.x, n.y, n.w, n.h, () => nodeClick(n));
+}
+function drawPendingPod(p, s) {
+  const imp = impossible(p);
+  const col = imp ? COL.orange : p.res ? '#6b7593' : p.cov ? COL.blue : (Math.sin(G.t * 8 + p.born) > 0 ? COL.bad : '#c7cfe6');
+  X.save();
+  rr(p.x - s / 2 - 4, p.y - s / 2 - 4, s + 8, s + 8, 10); X.setLineDash([4, 3]); X.strokeStyle = col; X.lineWidth = 1.6; X.stroke(); X.setLineDash([]);
+  drawIcon(IMG.pod, p.x, p.y, s, p.res ? .45 : .8, true);
+  txt(`${p.r}`, p.x, p.y + s * .05, Math.min(18, s * .42), '#fff', 'center');
+  const tag = p.sel ? 'gpu' : p.pv ? `PV ${p.pv}` : p.res ? '-10' : p.cov ? 'couvert' : '';
+  if (tag) txt(tag, p.x, p.y + s / 2 + 11, 11, col, 'center');
+  X.restore();
+}
+function drawZeroPod(p, n) {
+  X.save();
+  X.shadowColor = COL.bad; X.shadowBlur = 10;
+  rr(p.x - 13, p.y - 13, 26, 26, 8); X.fillStyle = '#3a0f22'; X.fill(); X.strokeStyle = COL.bad; X.lineWidth = 2; X.stroke();
+  X.shadowBlur = 0; drawIcon(IMG.pod, p.x, p.y, 20);
+  txt('{}', p.x, p.y + 20, 11, COL.bad, 'center');
+  X.restore();
+  hit(p.x - 16, p.y - 16, 32, 40, () => { if (L().fixReq) fixRequests(p); else floatAt(n, 'requests: {} : invisible pour l\'autoscaler', COL.orange); });
+}
+
+function drawCtrl(lv, unc) {
+  const R = LAY.ctrl, P = LAY.portrait;
+  rr(R.x, R.y, R.w, R.h, 14); X.fillStyle = '#0a1534cc'; X.fill(); X.strokeStyle = COL.line; X.lineWidth = 1; X.stroke();
+  drawIcon(IMG.sched, R.x + 20, R.y + 18, 22);
+  txt(lv.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter · NodePool', R.x + 36, R.y + 18, 14, '#fff');
+  const x0 = R.x + 10, w0 = R.w - 20;
+  let y = R.y + 36;
   if (lv.mode === 'ca') {
-    const sims = lv.groups.map((g) => {
-      const count = G.nodes.filter((n) => live(n) && n.g === g.id).length;
-      return { g, count, ...simulate(g, unc) };
-    });
-    const cands = sims.filter((s) => s.k && s.count < s.g.max);
+    const sims = lv.groups.map((g) => ({ g, count: G.nodes.filter((n) => live(n) && n.g === g.id).length, ...simulate(g, unc) }));
+    const cands = sims.filter((q) => q.k && q.count < q.g.max);
     const best = cands.length ? cands.reduce((a, b) => (b.waste < a.waste || (b.waste === a.waste && b.k > a.k) ? b : a)) : null;
-    html += `<h3><img src="${ICON.sched}" alt="">Cluster Autoscaler</h3><p class="hint">Simulation des Pods non couverts sur le Node modèle de chaque groupe · <code>--expander=least-waste</code></p>`;
-    sims.forEach((s, i) => {
-      const live2 = G.nodes.filter((n) => live(n) && n.g === s.g.id);
-      html += `<div class="grp${s === best ? ' best' : ''}"><div class="row"><b>node group ${s.g.id}</b><span class="tag b">${s.g.cpu} CPU · zone ${s.g.zone}</span></div>
-        <div class="minis">${live2.map((n) => `<img src="${ICON.node}" class="${n.st === 'boot' ? 'b' : ''}" alt="">`).join('')}</div>
-        <div class="row"><span>${s.count} Node${s.count > 1 ? 's' : ''} · min ${s.g.min} / max ${s.g.max}</span>${s === best ? '<span class="tag g">least-waste</span>' : ''}</div>
-        <div class="sim">${unc.length ? (s.k ? `✓ ${s.k} Pod${s.k > 1 ? 's' : ''} tiendrai${s.k > 1 ? 'ent' : 't'} · CPU inutilisé : <b>${s.waste}</b>` : '✗ aucun Pod en attente ne tient') : 'rien à simuler : aucun Pod non couvert'}</div>
-        <button class="act${s === best ? ' hot' : ''}" data-up="${s.g.id}" ${s.count >= s.g.max ? 'disabled' : ''}>${s.count >= s.g.max ? 'max atteint' : `+1 Node (${i + 1})`}</button></div>`;
+    const extra = lv.reserve ? 46 : 0;
+    const n = sims.length;
+    const bh = P ? clamp(R.h - 36 - extra - 30, 64, 110) : clamp((R.h - 36 - extra - 40) / n - 8, 70, 120);
+    const bw = P ? (w0 - 8 * (n - 1)) / n : w0;
+    sims.forEach((q, i) => {
+      const bx = P ? x0 + i * (bw + 8) : x0, byy = P ? y : y + i * (bh + 8);
+      const dis = q.count >= q.g.max;
+      button(bx, byy, bw, bh, { hot: q === best, dis, fn: () => scaleUp(q.g.id) });
+      const big = Math.min(22, bh * .26);
+      txt(dis ? 'max atteint' : '+ Node', bx + 12, byy + bh * .24, big, dis ? '#8792b0' : '#fff');
+      txt(`${i + 1}`, bx + bw - 12, byy + bh * .24, 12, COL.mute, 'right');
+      txt(fit(`groupe ${q.g.id} · ${q.g.cpu} CPU · ${q.count}/${q.g.max}`, bw - 20, 13, 500), bx + 12, byy + bh * .5, 13, '#c9d6f5', 'left', 500);
+      const sim = !unc.length ? 'rien en attente' : q.k ? `✓ ${q.k} Pod${q.k > 1 ? 's' : ''} · ${q.waste} CPU vide${q.waste > 1 ? 's' : ''}` : '✗ aucun Pod ne tient';
+      txt(fit(sim, bw - 20, 13), bx + 12, byy + bh * .76, 13, !unc.length ? COL.mute : q.k ? COL.ok : COL.orange);
+      if (q === best && bw > 150) txt('least-waste', bx + bw - 12, byy + bh * .76, 11, COL.ok, 'right');
     });
-    html += `<p class="hint">Scale-down : clique un Node <b>candidat</b> (requests sous 50 % pendant 10 min) pour le retirer.</p>`;
-    if (lv.reserve) html += `<div class="sep"></div><p class="hint"><b>Pods de réserve</b> : 2 Pods de 2 CPU à <code>priority: -10</code>. Un vrai Pod les évince et prend leur place sans attendre de Node.</p><button class="act ghost" data-res="1">${G.reserve ? 'Retirer la réserve' : 'Activer la réserve (R)'}</button>`;
+    y = P ? y + bh + 8 : y + n * (bh + 8);
+    if (lv.reserve) {
+      button(x0, y, w0, 38, { on: G.reserve, fn: toggleReserve });
+      txt(G.reserve ? 'Réserve -10 : ON (R)' : 'Réserve -10 : OFF (R)', x0 + w0 / 2, y + 19, 15, '#fff', 'center');
+      y += 46;
+    }
+    if (y + 16 < R.y + R.h) txt(fit('Node vert = supprimable : touche-le', w0, 12, 500), x0, y + 8, 12, COL.mute, 'left', 500);
   } else {
     const p = lv.pool, used = G.nodes.filter(live).reduce((a, n) => a + n.cpu, 0);
-    const changed = G.zones.length !== p.zones.length;
-    html += `<h3><img src="${ICON.sched}" alt="">Karpenter</h3>
-      <div class="yaml"><span class="k">kind:</span> NodePool
-<span class="k">metadata:</span> { name: default }
-<span class="k">spec.template.spec.requirements:</span>
-  - cpu In [${p.sizes.join(', ')}]
-  <span class="${changed ? 'chg' : ''}">- zone In [${G.zones.join(', ')}]</span>
-<span class="k">limits:</span> { cpu: ${p.limit} }  <b style="color:${used > p.limit * .85 ? 'var(--bad)' : 'var(--ok)'}"># ${used} utilisés</b>
-<span class="k">disruption:</span>
-  consolidateAfter: ${p.after}s${p.budget ? `\n  budgets: [{ nodes: "${p.budget}" }]` : ''}</div>`;
+    // limits.cpu
+    gauge(x0, y, w0, 18, used / p.limit, 'limits.cpu', `${used}/${p.limit}`, used > p.limit * .85 ? COL.bad : COL.ok);
+    y += 26;
+    // zone
+    const zs = G.zones;
+    txt('zone', x0, y + 15, 13, COL.mute, 'left', 500);
+    zs.forEach((z, i) => { const bx = x0 + 44 + i * 52; button(bx, y, 44, 30, { on: G.zone === z, fn: () => { G.zone = z; } }); txt(z, bx + 22, y + 15, 15, '#fff', 'center'); });
+    const zp = unc.filter((q) => !q.pv || q.pv === G.zone), sum = zp.reduce((a, q) => a + q.r, 0);
+    const fitS = sum ? (p.sizes.find((v) => v >= sum) || p.sizes[p.sizes.length - 1]) : 0;
+    const other = unc.filter((q) => q.pv && q.pv !== G.zone).length;
+    txt(fit(sum ? `Σ ${sum} CPU en attente` : other ? `${other} Pod(s) veulent l'autre zone` : 'rien en attente', w0 - 44 - zs.length * 52 - 4, 12, 500), x0 + 44 + zs.length * 52 + 4, y + 15, 12, sum ? COL.warn : other ? COL.orange : COL.mute, 'left', 500);
+    y += 38;
     const sel = G.sel && nodeById(G.sel);
-    if (sel && live(sel)) {
-      const r = req(sel);
-      const zone = G.zones.includes(sel.zone) ? sel.zone : G.zones[0];
-      const opts = p.sizes.filter((s) => s >= r && (sel.flag ? true : price(s) < price(sel.cpu)));
-      html += `<p class="hint"><b>${esc(sel.name)}</b> · ${sel.cpu} CPU · ${r} CPU demandés</p>
-        <div class="sizes"><button class="act" data-del="1">Supprimer<small>−${fmt(price(sel.cpu), 2)} €/s</small></button>${opts.map((s) => `<button class="act ghost" data-rep="${s}" data-z="${zone}">→ ${s} CPU<small>zone ${zone}</small></button>`).join('')}</div>
-        <button class="act ghost" data-desel="1">Annuler</button><div class="sep"></div>`;
-    } else html += `<p class="hint">Consolidation : clique un Node pour le supprimer ou le remplacer.</p>`;
-    const z = G.zone;
-    const pods = unc.filter((q) => !q.pv || q.pv === z);
-    const other = unc.filter((q) => q.pv && q.pv !== z);
-    const sum = pods.reduce((a, q) => a + q.r, 0);
-    const fit = sum ? (p.sizes.find((s) => s >= sum) || p.sizes[p.sizes.length - 1]) : 0;
-    html += `<p class="hint">Pods non couverts (zone ${z}) : <b>${pods.length}</b> · Σ requests = <b>${sum} CPU</b>${fit ? ` → taille ajustée <b>${fit} CPU</b>` : ''}${other.length ? `<br><span style="color:var(--orange)">${other.length} Pod(s) attendent un Node en zone ${other[0].pv}</span>` : ''}</p>
-      <div class="zbtn">zone : ${G.zones.map((zz) => `<button class="act ${zz === z ? '' : 'ghost'}" data-zone="${zz}">${zz}</button>`).join('')} <small class="hint">(Z)</small></div>
-      <div class="sizes">${p.sizes.map((s, i) => `<button class="act ${s === fit ? 'hot' : 'ghost'}" data-size="${s}" ${used + s > p.limit ? 'disabled' : ''}>${s} CPU (${i + 1})<small>${fmt(price(s), 2)} €/s</small></button>`).join('')}</div>`;
+    if (!(sel && live(sel))) {
+    // tailles
+    const cols = P ? 5 : 3, sw = (w0 - 6 * (cols - 1)) / cols, sh = P ? 46 : 50;
+    p.sizes.forEach((v, i) => {
+      const bx = x0 + (i % cols) * (sw + 6), byy = y + Math.floor(i / cols) * (sh + 6);
+      const dis = used + v > p.limit;
+      button(bx, byy, sw, sh, { hot: v === fitS, dis, fn: () => launch(v) });
+      txt(`${v} CPU`, bx + sw / 2, byy + sh * .38, Math.min(17, sw * .22), dis ? '#8792b0' : '#fff', 'center');
+      txt(`${fmt(price(v), 2)} €/s`, bx + sw / 2, byy + sh * .74, 11, COL.mute, 'center', 500);
+    });
+    y += Math.ceil(p.sizes.length / cols) * (sh + 6) + 4;
+    if (y + 16 < R.y + R.h) txt(fit('Touche un Node pour le consolider', w0, 12, 500), x0, y + 8, 12, COL.mute, 'left', 500);
+    } else {
+      const r = req(sel), zone = G.zones.includes(sel.zone) ? sel.zone : G.zones[0];
+      const opts = p.sizes.filter((v) => v >= r && (sel.flag ? true : price(v) < price(sel.cpu)));
+      const acts = [{ t: 'Supprimer', fn: () => kDelete(sel) }, ...opts.map((v) => ({ t: `→ ${v}${zone !== sel.zone ? ' ' + zone : ''}`, fn: () => kReplace(sel, v, zone) })), { t: '✕', fn: () => { G.sel = null; } }];
+      const aw = Math.max(64, (w0 - 6 * (acts.length - 1)) / acts.length);
+      const perRow = Math.max(1, Math.floor((w0 + 6) / (aw + 6)));
+      txt(fit(`Node ${sel.cpu} CPU · ${r} demandés`, w0, 12, 500), x0, y + 6, 12, COL.warn, 'left', 500);
+      y += 14;
+      acts.forEach((a, i) => {
+        const bx = x0 + (i % perRow) * (aw + 6), byy = y + Math.floor(i / perRow) * 40;
+        if (byy + 40 > R.y + R.h) return;
+        button(bx, byy, aw, 40, { on: i === 0, fn: a.fn });
+        txt(fit(a.t, aw - 6, 13), bx + aw / 2, byy + 20, 13, '#fff', 'center');
+      });
+    }
   }
-  if (pn._h !== html) { pn.innerHTML = html; pn._h = html; }
 }
 
 // ---------- entrées ----------
-$('panel').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b || !G || G.over) return;
-  if (b.dataset.up) scaleUp(b.dataset.up);
-  else if (b.dataset.size) launch(+b.dataset.size);
-  else if (b.dataset.zone) { G.zone = b.dataset.zone; }
-  else if (b.dataset.res) toggleReserve();
-  else if (b.dataset.desel) G.sel = null;
-  else if (b.dataset.del) { const n = nodeById(G.sel); if (n) kDelete(n); }
-  else if (b.dataset.rep) { const n = nodeById(G.sel); if (n) kReplace(n, +b.dataset.rep, b.dataset.z); }
-});
-$('cluster').addEventListener('click', (e) => {
+C.addEventListener('pointerdown', (e) => {
   if (!G || G.over || G.paused) return;
-  const z = e.target.closest('.zpod');
-  if (z) { const p = G.pods.find((q) => q.id === z.dataset.pod); if (p && L().fixReq) fixRequests(p); else if (p) floatAt(nodeById(p.node), 'requests: {} : invisible pour l\'autoscaler', '#ff9f1c'); return; }
-  const d = e.target.closest('.node'); if (d) nodeClick(nodeById(+d.dataset.id));
+  for (let i = HIT.length - 1; i >= 0; i--) {
+    const h = HIT[i];
+    if (e.clientX >= h.x && e.clientX <= h.x + h.w && e.clientY >= h.y && e.clientY <= h.y + h.h) { h.fn(); return; }
+  }
+  if (L().mode === 'k') G.sel = null;
 });
-$('cluster').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const d = e.target.closest('.node'); if (d) { e.preventDefault(); nodeClick(nodeById(+d.dataset.id)); } } });
 addEventListener('keydown', (e) => {
   if (!G || G.over || G.paused || e.target.closest('.ov')) return;
   const lv = L();
@@ -960,29 +1021,25 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') G.sel = null;
 });
 function setPaused(v) { if (!G || G.over) return; G.paused = v; $('pause').textContent = v ? '▶' : '⏸'; }
-$('pause').onclick = () => setPaused(!G.paused);
+$('pause').onclick = () => { if ($('brief').hidden && $('menu').hidden) setPaused(!G.paused); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 $('home').onclick = () => { if (G && !G.over) setPaused(true); showMenu(); };
 
 function showMenu() {
   $('end').hidden = true; $('brief').hidden = true;
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button class="lvb${l.mode === 'k' ? ' mode-k' : ''}" data-lv="${i}"><span class="stars">${'★'.repeat(save[i] || 0)}${'☆'.repeat(3 - (save[i] || 0))}</span><b>${i + 1}. ${esc(l.title)}</b><small>${l.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter'}</small></button>`).join('');
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button class="lvb${l.mode === 'k' ? ' k' : ''}" data-lv="${i}"><span class="st">${'★'.repeat(save[i] || 0)}${'☆'.repeat(3 - (save[i] || 0))}</span><b>${i + 1}. ${esc(l.title)}</b><small>${l.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter'}</small></button>`).join('');
   $('menu').hidden = false;
 }
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (b) openLevel(+b.dataset.lv); });
 function openLevel(i) {
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } }
-  document.querySelectorAll('.float').forEach((f) => f.remove());
   newGame(i);
   const lv = L();
   $('menu').hidden = true; $('end').hidden = true;
-  $('bTitle').textContent = `Niveau ${i + 1} · ${lv.title}`;
-  $('bBody').innerHTML = lv.brief;
-  $('bStars').innerHTML = `★ finir les ${lv.dur} s sans épuiser le SLO ni le budget (${lv.budget} €) · ★★ SLO ≥ 70 % · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', aucun Node drifted ou expiré à la fin' : ''}.`;
+  $('bTitle').textContent = `${i + 1}. ${lv.title}`;
+  $('bBody').innerHTML = BRIEF[i].map((b) => `<li>${b}</li>`).join('');
+  $('bStars').innerHTML = `★ tenir ${lv.dur} s · ★★ SLO ≥ 70 % · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', plus aucun Node orange' : ''}`;
   $('brief').hidden = false;
-  $('banner').textContent = ''; $('cluster').replaceChildren(); $('cluster')._m = null; nodeEls.clear();
-  $('pend').replaceChildren(); $('pend')._m = null; $('pend')._e = false; $('panel')._h = null; G.logDirty = true;
-  render();
   setTimeout(() => $('bGo').focus(), 50);
 }
 $('bGo').onclick = () => { $('brief').hidden = true; setPaused(false); };
@@ -993,13 +1050,13 @@ $('eNext').onclick = () => openLevel(LV + 1);
 
 function frame(ts) {
   const dt = Math.min(.1, (ts - last) / 1000 || 0); last = ts;
-  if (G) { step(dt); render(); }
+  if (G) { step(dt); draw(G.paused ? 0 : dt); }
+  else { X.fillStyle = '#070d1f'; X.fillRect(0, 0, W, H); }
   requestAnimationFrame(frame);
 }
 showMenu();
 requestAnimationFrame(frame);
-// accès pour les tests automatisés
-window.ZP = { get G() { return G; }, LEVELS, openLevel, step, scaleUp, launch, nodeClick, kDelete, kReplace, toggleReserve, fixRequests, uncovered, simulate, impossible, kConsolidable, req, podsOn, live, free, setPaused };
+window.ZP = { get G() { return G; }, LEVELS, openLevel, step, draw, scaleUp, launch, nodeClick, kDelete, kReplace, toggleReserve, fixRequests, uncovered, simulate, impossible, kConsolidable, req, podsOn, live, free, setPaused, hits: () => HIT };
 </script>
 </body>
 </html>
