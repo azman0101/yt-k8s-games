@@ -74,8 +74,8 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;color:#bc
   <div class="card">
     <h2 id="fTitle"></h2>
     <p id="fMsg"></p>
-    <p class="src">Tu peux recommencer le niveau depuis le début, ou continuer : l'épreuve restera ratée.</p>
-    <div class="btns"><button class="btn ghost" id="fGo">Continuer</button><button class="btn" id="fRetry">Recommencer le niveau</button></div>
+    <p class="src">Une épreuve ratée fait recommencer le niveau depuis le début.</p>
+    <div class="btns"><button class="btn ghost" id="fMenu">Menu</button><button class="btn" id="fRetry">Recommencer le niveau</button></div>
   </div>
 </section>
 <section class="ov" id="end" hidden>
@@ -164,25 +164,16 @@ const LEVELS = [
     src: ['faqUp', 'faqExp'],
   },
   {
-    title: 'Pièges du scale-up', mode: 'ca', dur: 66, budget: 0, goal: 0, boot: 6, reserve: true, fixReq: true, raiseMax: 7, overRate: 2.5, peakAt: 40, bait: [19, 30],
+    title: 'Pièges du scale-up', mode: 'ca', dur: 999, budget: 0, goal: 0, boot: 6, reserve: true, fixReq: true, raiseMax: 7, overRate: 2.5,
     groups: [{ id: 'A', cpu: 4, zone: 'a', min: 1, max: 5 }],
     start: [{ g: 'A', pods: [P(2, 'web'), P(1, 'web')] }, { g: 'A', pods: [P(2, 'api'), P(1, 'api')] }, { g: 'A', pods: [P(2, 'api')] }],
     trials: [
-      { id: 'noreq', t0: 0, t1: 15, title: 'Pod sans requests', ok: 'Tu as ajouté des requests : le Pod compte enfin pour le scheduler et l\'autoscaler.', ko: 'Le Pod sans requests a saturé son Node : pour l\'autoscaler il ne demandait rien.' },
-      { id: 'imp', t0: 15, t1: 30, title: 'Pending sans solution', ok: 'Aucun Node inutile : un Node du groupe A n\'aurait porté ni le label gpu ni la zone b.', ko: 'Node ajouté pour rien : Cluster Autoscaler aurait répondu « pod didn\'t trigger scale-up ».' },
-      { id: 'delay', t0: 30, t1: 48, title: 'Délai de démarrage', ok: 'La réserve a absorbé le pic : les vrais Pods ont évincé les Pods à priority -10.', ko: 'Le pic a attendu le démarrage des Nodes : prépare la place avec la réserve avant le pic.' },
-      { id: 'cap', t0: 48, t1: 66, title: 'Plafond du node group', ok: 'Max relevé à temps : le plafond du groupe ne bloquait plus.', ko: 'Le max du node group a bloqué l\'ajout : relève-le (ou la limite de NodePool, ou le quota cloud).' },
+      { id: 'noreq', title: 'Pod sans requests', ok: 'Tu as ajouté des requests : le Pod compte enfin pour le scheduler et l\'autoscaler.', ko: 'Le Pod sans requests a saturé son Node : pour l\'autoscaler il ne demandait rien.' },
+      { id: 'imp', title: 'Pending sans solution', ok: 'Aucun Node inutile : un Node du groupe A n\'aurait porté ni le label gpu ni la zone b.', ko: 'Node ajouté pour rien : Cluster Autoscaler aurait répondu « pod didn\'t trigger scale-up ».' },
+      { id: 'delay', title: 'Délai de démarrage', ok: 'La réserve a absorbé le pic : les vrais Pods ont évincé les Pods à priority -10.', ko: 'Le pic a attendu le démarrage des Nodes : prépare la place avec la réserve avant le pic.' },
+      { id: 'cap', title: 'Plafond du node group', ok: 'Max relevé : le plafond du groupe ne bloquait plus.', ko: 'Le max du node group a bloqué l\'ajout : relève-le (ou la limite de NodePool, ou le quota cloud).' },
     ],
-    waves: [
-      { t: 1.5, pods: [P(0, 'batch', { u: 3.2 })], msg: 'Épreuve 1 : un Pod sans requests sature son Node. Touche le Pod rouge {} pour lui donner des requests.' },
-      { t: 16, pods: [P(1, 'gpu-job', { sel: 'gpu' }), P(1, 'pg', { pv: 'b' })], msg: 'Épreuve 2 : deux Pods en Pending (nodeSelector gpu, volume en zone b). Un Node du groupe A les aiderait-il ?' },
-      { t: 20, trial: 1, pods: [], msg: 'Ils attendent depuis 4 s… tu n\'ajoutes vraiment pas de Node ?' },
-      { t: 25, trial: 1, pods: [], msg: 'Allez, un petit Node, ça ne coûte presque rien…' },
-      { t: 31, pods: [], msg: 'Épreuve 3 : un pic de 6 CPU arrive dans 9 s et un Node met 6 s à démarrer. Prépare la place avec la réserve.' },
-      { t: 40, pods: rep(3, 2, 'api') },
-      { t: 49, pods: [], msg: 'Épreuve 4 : gros pic. Le groupe est limité à 5 Nodes : relève le max quand tu l\'atteins.' },
-      { t: 51, pods: rep(4, 2, 'web') },
-    ],
+    waves: [],
     lesson: `<p><b>À retenir :</b> un Pod sans requests ne déclenche rien ; un Pending dû à une contrainte qu'aucun Node du groupe ne peut porter ne déclenche pas de scale-up (<code>pod didn't trigger scale-up</code>) ; le démarrage d'un Node se compte en minutes, d'où les Pods de réserve à priorité négative (et bientôt l'API CapacityBuffer) ; et le <code>max</code> d'un groupe, la limite d'une NodePool ou un quota cloud plafonnent tout.</p>`,
     src: ['res', 'faqNoUp', 'sc', 'overprov'],
   },
@@ -243,7 +234,7 @@ const LEVELS = [
   },
 ];
 // budgets (€) et objectifs de coût, calibrés en jouant
-const TUNE = [[22, 15.5], [27, 20], [26, 21.5], [22, 18], [30, 22], [42, 33]];
+const TUNE = [[22, 15.5], [27, 20], [20, 14], [22, 18], [30, 22], [42, 33]];
 LEVELS.forEach((l, i) => { l.budget = TUNE[i][0]; l.goal = TUNE[i][1]; });
 
 // ---------- son ----------
@@ -279,7 +270,7 @@ function newGame(i) {
   const lv = L();
   G = { t: 0, slo: 100, cost: 0, nodes: [], pods: [], log: [], nid: 0, waves: lv.waves.map((w) => ({ ...w, done: false })),
     over: false, paused: true, zone: 'a', reserve: false, sel: null, zones: lv.pool ? [...lv.pool.zones] : null,
-    stats: { pendSec: 0, useless: 0, disrupted: 0, peak: 0, preempt: 0, flagSec: 0 }, banner: null, floats: [], parts: [], ghosts: [], shake: 0, max: {}, tr: lv.trials ? lv.trials.map(() => ({})) : null, fixedAt: null };
+    stats: { pendSec: 0, useless: 0, disrupted: 0, peak: 0, preempt: 0, flagSec: 0 }, banner: null, floats: [], parts: [], ghosts: [], shake: 0, max: {}, tr: lv.trials ? lv.trials.map(() => ({})) : null, fixedAt: null, ti: 0, tt0: null, nextAt: 1, peakAt: null };
   for (const s of lv.start) {
     const n = addNode(lv.mode === 'ca' ? lv.groups.find((g) => g.id === s.g) : s, true);
     if (s.exp) n.exp = s.exp;
@@ -298,7 +289,7 @@ function addNode(tpl, instant) {
 }
 function addPod(sp) {
   const p = { id: rid(8), name: `${sp.app}-${rid()}`, app: sp.app, r: sp.r, u: sp.u ?? +(sp.r * (.12 + Math.random() * .4)).toFixed(2),
-    life: sp.life ?? null, sel: sp.sel || null, pv: sp.pv || null, block: sp.block || null, res: !!sp.res,
+    life: sp.life ?? null, tag: sp.tag || null, sel: sp.sel || null, pv: sp.pv || null, block: sp.block || null, res: !!sp.res,
     st: 'pending', node: null, wait: 0, born: G.t, logged: false };
   G.pods.push(p);
   return p;
@@ -414,12 +405,11 @@ function scaleUp(gid) {
   if (!G || G.over || G.paused) return;
   const g = L().groups.find((x) => x.id === gid);
   const count = G.nodes.filter((n) => live(n) && n.g === gid).length;
-  if (count >= gmax(g) && L().raiseMax && gmax(g) < L().raiseMax && uncovered().some((p) => !p.res)) { raiseMax(g); return; }
-  if (count >= gmax(g)) { refuse(null, `max du node group ${gid} atteint (${gmax(g)})`); log('e', `Warning FailedScaleUp  node group ${gid} : taille max atteinte (${count}/${gmax(g)})`); return; }
+  if (count >= gmax(g)) { refuse(null, L().raiseMax && gmax(g) < L().raiseMax ? `max ${gmax(g)} atteint : relève-le (bouton jaune)` : `max du node group ${gid} atteint (${gmax(g)})`); log('e', `Warning FailedScaleUp  node group ${gid} : taille max atteinte (${count}/${gmax(g)})`); return; }
   const unc = uncovered();
   const sim = simulate(g, unc);
   const n = addNode(g);
-  if (!sim.k && L().trials) { G.cost += 1.5; G.shake = 8; if (pendings().some(impossible)) { trialDone('imp', false, 'Raté ! Ni label gpu ni zone b sur ce Node : 1,5 € pour rien.'); floatAt(null, 'Ce Node ne les aidera pas…', '#ff5470'); } }
+  if (!sim.k && L().trials) { G.cost += 1.5; G.shake = 8; if (G.ti === 1 && pendings().some(impossible)) { trialDone('imp', false, 'Raté ! Ni label gpu ni zone b sur ce Node : 1,5 € pour rien.'); floatAt(null, 'Ce Node ne les aidera pas…', '#ff5470'); } }
   if (!sim.k) { G.stats.useless++; floatAt(n, L().trials ? 'Node inutile : −1,5 €' : 'Node inutile : aucun Pod en attente n\'y tient', '#ff9f1c'); log('w', unc.length || pendings().some(impossible) ? `Normal  NotTriggerScaleUp  pod didn't trigger scale-up (it wouldn't fit if a new node is added)` : `Normal  aucun Pod en Pending : l'autoscaler n'aurait rien ajouté`); }
   log('g', `Normal  TriggeredScaleUp  node group ${gid} : ${count} → ${count + 1}`);
   sfx.up();
@@ -481,11 +471,54 @@ function startDrain(n, why) {
   log('g', `Normal  ${why}  node/${n.name} : drain`);
   sfx.down();
 }
+// Niveau à épreuves : chaque épreuve démarre quand la précédente est réussie.
+function runTrials(lv) {
+  const i = G.ti;
+  if (i >= lv.trials.length) { if (G.t - G.doneAt > 2) { finish(true); return true; } return false; }
+  if (G.tt0 == null) {
+    if (G.t < G.nextAt) return false;
+    G.tt0 = G.t; G.tstep = 0;
+    const st = G.tr[i]; st.pend0 = G.stats.pendSec;
+    const id = lv.trials[i].id;
+    if (id === 'noreq') { addPod(P(0, 'batch', { u: 3.2 })); setBanner('Épreuve 1 : un Pod sans requests sature son Node. Touche le Pod rouge {} pour lui donner des requests.'); }
+    if (id === 'imp') { addPod(P(1, 'gpu-job', { sel: 'gpu', tag: 'imp' })); addPod(P(1, 'pg', { pv: 'b', tag: 'imp' })); setBanner('Épreuve 2 : deux Pods en Pending (nodeSelector gpu, volume en zone b). Un Node du groupe A les aiderait-il ?'); }
+    if (id === 'delay') { G.peakAt = G.t + 10; setBanner('Épreuve 3 : un pic de 6 CPU arrive dans 10 s et un Node met 6 s à démarrer. Active la réserve -10 et donne-lui un Node.'); }
+    if (id === 'cap') {
+      const g = lv.groups[0];
+      while (G.nodes.filter((n) => live(n) && n.g === g.id).length < gmax(g)) addNode(g, true);
+      setBanner(`Épreuve 4 : le groupe A est à son max (${gmax(g)}/${gmax(g)}). Un pic arrive : relève le max (bouton jaune), puis ajoute des Nodes.`);
+    }
+    return false;
+  }
+  const tau = G.t - G.tt0, id = lv.trials[i].id, st = G.tr[i];
+  if (id === 'noreq' && tau > 12) { G.pods.filter((p) => p.st === 'run' && p.r === 0).forEach((p) => fixRequests(p, true)); trialDone('noreq', false, 'Le Pod sans requests a saturé son Node tout ce temps.'); }
+  if (id === 'imp') {
+    if (tau > 4 && G.tstep === 0) { G.tstep = 1; setBanner('Ils attendent depuis 4 s… tu n\'ajoutes vraiment pas de Node ?'); }
+    if (tau > 8 && G.tstep === 1) { G.tstep = 2; setBanner('Allez, un petit Node, ça ne coûte presque rien…'); }
+    if (tau > 12) { G.pods.filter((p) => p.tag === 'imp').forEach((p) => { p.st = 'gone'; }); log('n', 'Normal  l\'équipe corrige les manifestes : pods gpu-job et pg supprimés'); trialDone('imp', true, 'Bien résisté : aucun Node du groupe A ne les aurait aidés.'); }
+  }
+  if (id === 'delay') {
+    if (G.t >= G.peakAt && G.tstep === 0) { G.tstep = 1; rep(3, 2, 'api', { tag: 'peak' }).forEach(addPod); st.pend0 = G.stats.pendSec; G.peakAt = null; }
+    if (G.tstep === 1) {
+      if (G.stats.pendSec - st.pend0 >= 3) trialDone('delay', false, 'Le pic a attendu les 6 s de démarrage des Nodes.');
+      else if (!G.pods.some((p) => p.tag === 'peak' && p.st === 'pending')) trialDone('delay', true, 'Les vrais Pods ont évincé la réserve : aucune attente.');
+    }
+  }
+  if (id === 'cap') {
+    if (tau > 2 && G.tstep === 0) { G.tstep = 1; rep(4, 2, 'web', { tag: 'cap' }).forEach(addPod); }
+    if (G.tstep === 1) {
+      if (!G.pods.some((p) => p.tag === 'cap' && p.st === 'pending')) trialDone('cap', true, 'Max relevé : tous les Pods du pic sont placés.');
+      else if (tau > 20) trialDone('cap', false, 'Le max du groupe a bloqué les Pods.');
+    }
+  }
+  return false;
+}
 function trialDone(id, ok, msg) {
   const lv = L(); if (!lv.trials) return;
   const i = lv.trials.findIndex((t) => t.id === id), tr = lv.trials[i], st = G.tr[i];
-  if (!st || st.ok != null || G.t < tr.t0 || G.t > tr.t1 + .01) return;
-  st.started = true; st.ok = ok;
+  if (!st || st.ok != null || G.ti !== i || G.tt0 == null) return;
+  st.ok = ok;
+  if (ok) { G.ti = i + 1; G.tt0 = null; G.nextAt = G.t + 2.5; if (G.ti >= lv.trials.length) G.doneAt = G.t; }
   G.verdict = { ok, title: tr.title, msg, t: G.t };
   G.banner = null;
   if (ok) { const c = LAY ? LAY.clus : null; if (c) for (let k = 0; k < 4; k++) burst(c.x + c.w * (.2 + k * .2), c.y + c.h / 2, k % 2 ? '#3ddc97' : '#ffd23f', 14); }
@@ -495,7 +528,7 @@ function trialDone(id, ok, msg) {
 }
 function fixRequests(p, auto) {
   if (p.r > 0 || p.st !== 'run') return;
-  if (!auto && G.fixedAt == null) { G.fixedAt = G.t; trialDone('noreq', true, 'Requests ajoutées : le Pod compte enfin pour l\'autoscaler.'); }
+  if (!auto && G.fixedAt == null && G.ti === 0) { G.fixedAt = G.t; trialDone('noreq', true, 'Requests ajoutées : le Pod compte enfin pour l\'autoscaler.'); }
   const n = nodeById(p.node);
   p.st = 'gone';
   const q = addPod({ r: 1, app: p.app, u: 1 });
@@ -557,20 +590,9 @@ function step(dt) {
   }
   G.pods = G.pods.filter((p) => p.st !== 'gone');
   schedule();
-  if (lv.trials) lv.trials.forEach((tr, i) => {
-    const st = G.tr[i];
-    if (!st.started && G.t >= tr.t0) { st.started = true; st.pend0 = G.stats.pendSec; st.useless0 = G.stats.useless; }
-    if (st.started && st.ok == null && G.t >= tr.t1 - 1e-6) {
-      if (tr.id === 'noreq') { G.pods.filter((p) => p.st === 'run' && p.r === 0).forEach((p) => fixRequests(p, true)); trialDone('noreq', false, 'Le Pod sans requests a saturé son Node tout ce temps.'); }
-      if (tr.id === 'imp') trialDone('imp', true, 'Bien résisté : aucun Node du groupe A ne les aurait aidés.');
-      if (tr.id === 'delay') { const ok = G.stats.pendSec - st.pend0 < 3; trialDone('delay', ok, ok ? 'Les vrais Pods ont évincé la réserve : aucune attente.' : 'Le pic a attendu les 6 s de démarrage des Nodes.'); }
-      if (tr.id === 'cap') { const ok = G.stats.pendSec - st.pend0 < 20; trialDone('cap', ok, ok ? 'Max relevé à temps.' : 'Le max du groupe a bloqué les Pods.'); }
-    }
-    if (tr.id === 'cap' && st.started && st.ok == null && !G.capWarned) {
-      const g = lv.groups[0];
-      if (G.nodes.filter((n) => live(n) && n.g === g.id).length >= gmax(g) && uncovered().some((p) => !p.res)) { G.capWarned = true; setBanner(`Max du node group atteint (${gmax(g)}/${gmax(g)}) : les Pods restent en Pending. Relève le max (bouton jaune, touche M).`); }
-    }
-  });
+  if (lv.trials) {
+    if (runTrials(lv)) return;
+  }
   // SLO et coût
   const hurt = pendings().filter((p) => !p.res && !impossible(p)).length;
   const over = ready().some((n) => usage(n) > n.cpu);
@@ -590,10 +612,6 @@ function step(dt) {
 
 function stars() {
   const lv = L(), s = G.stats;
-  if (lv.trials) {
-    const n = G.tr.filter((t) => t.ok).length;
-    return n === lv.trials.length && G.cost <= lv.goal ? 3 : n >= lv.trials.length - 1 ? 2 : 1;
-  }
   let k = 1;
   if (G.slo >= 80) k = 2;
   if (k === 2 && G.cost <= lv.goal && s.useless === 0 && !G.nodes.some((n) => live(n) && n.flag)) k = 3;
@@ -606,7 +624,7 @@ function finish(win, why) {
   $('eTitle').textContent = win ? `Niveau ${LV + 1} réussi` : `Niveau ${LV + 1} perdu`;
   $('eStars').textContent = win ? '★'.repeat(k) + '☆'.repeat(3 - k) : '☆☆☆';
   $('eWhy').innerHTML = win ? (k === 3 ? 'Sans faute : Pods servis, facture tenue.' : starHelp(k)) : esc(why);
-  if (lv.trials) $('eWhy').innerHTML = (win ? '' : esc(why) + '<br>') + lv.trials.map((tr, i) => `<b style="color:${G.tr[i].ok ? '#3ddc97' : G.tr[i].ok === false ? '#ff5470' : '#9fb4e8'}">${G.tr[i].ok ? '✓' : G.tr[i].ok === false ? '✗' : '·'} ${i + 1}. ${tr.title}</b> : ${G.tr[i].ok == null ? 'pas atteinte' : G.tr[i].ok ? tr.ok : tr.ko}`).join('<br>') + (win && k < 3 ? `<br><small>${k === 1 ? 'Pour ★★ : au moins 3 épreuves réussies.' : `Pour ★★★ : les 4 épreuves et un coût ≤ ${fmt(lv.goal)} €.`}</small>` : '');
+  if (lv.trials) $('eWhy').innerHTML = (win ? '' : esc(why) + '<br>') + lv.trials.map((tr, i) => `<b style="color:${G.tr[i].ok ? '#3ddc97' : G.tr[i].ok === false ? '#ff5470' : '#9fb4e8'}">${G.tr[i].ok ? '✓' : G.tr[i].ok === false ? '✗' : '·'} ${i + 1}. ${tr.title}</b> : ${G.tr[i].ok ? tr.ok : G.tr[i].ok === false ? tr.ko : 'à faire'}`).join('<br>') + (win && k < 3 ? `<br><small>${starHelp(k)}</small>` : '');
   const rows = [
     ['SLO final', `${Math.round(G.slo)} %`],
     ['Coût / objectif ★★★', `${fmt(G.cost, 2)} € / ${fmt(lv.goal)} €`],
@@ -640,7 +658,7 @@ function starHelp(k) {
 const BRIEF = [
   ['Des Pods tombent en <b>Pending</b> (en pointillé, en haut).', 'Touche <b>+ Node</b> : le Node démarre, rejoint le cluster, tire les images, puis le scheduler y pose les Pods.', 'Chaque Pod occupe ses <b>requests</b> en cases CPU. La fine barre verte, c\'est l\'usage réel : l\'autoscaler l\'ignore.', 'Un Node sans Pod à accueillir, c\'est un <b>Node inutile</b> qui coûte.'],
   ['Deux node groups : <b>A (4 CPU)</b> et <b>B (16 CPU)</b>.', 'Chaque bouton simule les Pods en attente sur un Node modèle : combien tiennent, combien de CPU restent vides.', 'Le bouton vert, c\'est le choix de <code>least-waste</code> : le moins de CPU inutilisé.'],
-  ['Quatre épreuves, une par piège, chacune notée ✓ ou ✗.', '<b>1.</b> Pod rouge <code>{}</code> : touche-le pour lui donner des requests, sinon son Node sature et le SLO chute.', '<b>2.</b> Pods orange : aucun Node du groupe ne les résout. Un Node ajouté pour eux coûte et ne sert à rien.', '<b>3.</b> Un pic arrive après un compte à rebours, un Node met 6 s. Active la <b>réserve -10</b> : ses Pods passent en Pending, et c\'est toi, l\'autoscaler, qui leur ajoutes un Node avant le pic.', '<b>4.</b> Le groupe plafonne à 5 Nodes : un bouton jaune <b>Relever le max</b> apparaît (touche M).'],
+  ['Quatre épreuves à la suite, une par piège : la suivante démarre dès que tu réussis la précédente.', '<b>1.</b> Pod rouge <code>{}</code> : touche-le pour lui donner des requests, sinon son Node sature et le SLO chute.', '<b>2.</b> Pods orange : aucun Node du groupe ne les résout. Un Node ajouté pour eux coûte et ne sert à rien.', '<b>3.</b> Un pic arrive après un compte à rebours, un Node met 6 s. Active la <b>réserve -10</b> : ses Pods passent en Pending, et c\'est toi, l\'autoscaler, qui leur ajoutes un Node avant le pic.', '<b>4.</b> Le groupe est à son max (5 Nodes) : touche le bouton jaune <b>Relever le max</b> (ou M), puis <b>+ Node</b>.', 'Une épreuve ratée fait recommencer le niveau.'],
   ['La charge baisse : touche un Node <b>vert</b> pour le supprimer.', 'Vert = requests sous 50 % pendant 10 min, et ses Pods tiennent ailleurs.', '🔒 PDB, Pod sans controller, <code>emptyDir</code>, <code>safe-to-evict: "false"</code> bloquent.', 'Le groupe garde son <code>min</code> (2).'],
   ['Plus de node groups : une <b>NodePool</b>. Choisis la taille de chaque machine (NodeClaim).', 'Le bouton vert est la taille ajustée à la somme des requests en attente.', 'Un Pod lié à un volume en zone b veut un Node en <b>zone b</b> : change de zone.', '<code>limits.cpu</code> plafonne la NodePool.'],
   ['Touche un Node, puis <b>Supprimer</b> ou <b>→ N CPU</b> (remplacement moins cher).', '<code>consolidateAfter</code> : un Node qui vient de changer attend. <code>budgets: nodes: 1</code> : une interruption à la fois.', '🔒 <code>do-not-disrupt</code> et PDB bloquent.', 'Orange = <b>drifted</b> ou <b>expiré</b> : remplace-le.'],
@@ -694,7 +712,7 @@ function layout() {
   let ctrl, areaW;
   if (portrait) {
     const lv = L();
-    const need = lv.mode === 'ca' ? 36 + 66 + 8 + (lv.reserve ? 46 : 0) + (lv.raiseMax && G.t >= lv.trials[3].t0 ? 48 : 0) + 22 : 36 + 26 + 38 + 14 + 2 * 46 + 6;
+    const need = lv.mode === 'ca' ? 36 + 66 + 8 + (lv.reserve ? 46 : 0) + (lv.raiseMax && G.ti >= 3 ? 48 : 0) + 22 : 36 + 26 + 38 + 14 + 2 * 46 + 6;
     const ch = Math.min(Math.max(clamp(H * .24, 160, 220), need), H * .45);
     ctrl = { x: 8, y: H - ch - 8, w: W - 16, h: ch }; areaW = W;
   }
@@ -777,7 +795,7 @@ function button(x, y, w, h, o) {
 
 function subtitle(lv) {
   if (!lv.trials) return lv.mode === 'ca' ? 'Cluster Autoscaler' : 'Karpenter';
-  const i = Math.max(0, lv.trials.findIndex((tr) => G.t < tr.t1));
+  const i = Math.min(G.ti, lv.trials.length - 1);
   const marks = G.tr.map((t) => (t.ok ? '✓' : t.ok === false ? '✗' : '·')).join(' ');
   return `${marks}   épreuve ${i + 1}/${lv.trials.length} : ${lv.trials[i].title}`;
 }
@@ -799,7 +817,7 @@ function draw(dt) {
     txt(fit(title, W - rightRoom - 12, 17), 12, 22, 17, '#fff');
     txt(fit(subtitle(lv), W - rightRoom - 12, 12, 500), 12, 42, 12, lv.trials ? COL.warn : COL.mute, 'left', 500);
     const gw = (W - 24 - 16) / 3;
-    gauge(12, 62, gw, 22, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
+    if (lv.trials) gauge(12, 62, gw, 22, G.ti / lv.trials.length, 'épreuves', `${G.ti}/${lv.trials.length}`, COL.blue); else gauge(12, 62, gw, 22, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
     gauge(20 + gw, 62, gw, 22, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 60 ? COL.bad : G.slo < 80 ? COL.warn : COL.ok, .5);
     gauge(28 + gw * 2, 62, gw, 22, 1 - G.cost / lv.budget, '€', `${fmt(G.cost, 0)}/${lv.budget}`, COL.warn);
   } else {
@@ -807,7 +825,7 @@ function draw(dt) {
     txt(fit(title, tw, 18), 12, 22, 18, '#fff');
     txt(fit(subtitle(lv), tw, 12, 500), 12, 44, 12, lv.trials ? COL.warn : COL.mute, 'left', 500);
     const gx = tw + 24, gw = (W - gx - rightRoom - 16) / 3;
-    gauge(gx, 18, gw, 24, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
+    if (lv.trials) gauge(gx, 18, gw, 24, G.ti / lv.trials.length, 'épreuves', `${G.ti}/${lv.trials.length}`, COL.blue); else gauge(gx, 18, gw, 24, 1 - G.t / lv.dur, 'temps', `${Math.ceil(lv.dur - G.t)} s`, COL.blue);
     gauge(gx + gw + 8, 18, gw, 24, G.slo / 100, 'SLO', `${Math.round(G.slo)} %`, G.slo < 60 ? COL.bad : G.slo < 80 ? COL.warn : COL.ok, .5);
     gauge(gx + 2 * (gw + 8), 18, gw, 24, 1 - G.cost / lv.budget, 'budget €', `${fmt(G.cost, 1)} / ${lv.budget}`, COL.warn);
   }
@@ -883,12 +901,12 @@ function draw(dt) {
   // panneau autoscaler
   drawCtrl(lv, unc);
   // compte à rebours avant un pic
-  if (lv.peakAt && G.t >= lv.peakAt - 9 && G.t < lv.peakAt) {
-    const k = Math.ceil(lv.peakAt - G.t), pulse = 1 + .08 * Math.sin(G.t * 10);
+  if (G.peakAt && G.t < G.peakAt) {
+    const k = Math.ceil(G.peakAt - G.t), pulse = 1 + .08 * Math.sin(G.t * 10);
     X.save(); X.translate(clus.x + clus.w / 2, clus.y + 34); X.scale(pulse, pulse);
     txt(`pic de 6 CPU dans ${k} s`, 0, 0, 26, COL.warn, 'center'); X.restore();
   }
-  if (lv.trials && G.t >= lv.trials[2].t0 && G.t < lv.trials[2].t1 && pendings().some((p) => p.res && !p.cov)) {
+  if (lv.trials && G.ti === 2 && pendings().some((p) => p.res && !p.cov)) {
     const ls = wrap('Réserve en Pending : tu es l\'autoscaler, ajoute-lui un Node avant le pic', clus.w - 40, 17);
     ls.forEach((l, j) => txt(l, clus.x + clus.w / 2, clus.y + 70 + j * 22, 17, COL.ok, 'center'));
   }
@@ -1026,14 +1044,14 @@ function drawCtrl(lv, unc) {
     const sims = lv.groups.map((g) => ({ g, count: G.nodes.filter((n) => live(n) && n.g === g.id).length, ...simulate(g, unc) }));
     const cands = sims.filter((q) => q.k && q.count < gmax(q.g));
     const best = cands.length ? cands.reduce((a, b) => (b.waste < a.waste || (b.waste === a.waste && b.k > a.k) ? b : a)) : null;
-    const extra = (lv.reserve ? 46 : 0) + (lv.raiseMax && G.t >= lv.trials[3].t0 ? 48 : 0);
+    const extra = (lv.reserve ? 46 : 0) + (lv.raiseMax && G.ti >= 3 ? 48 : 0);
     const n = sims.length;
     const bh = P ? clamp(R.h - 36 - extra - 30, 64, 110) : clamp((R.h - 36 - extra - 40) / n - 8, 70, 120);
     const bw = P ? (w0 - 8 * (n - 1)) / n : w0;
     sims.forEach((q, i) => {
       const bx = P ? x0 + i * (bw + 8) : x0, byy = P ? y : y + i * (bh + 8);
-      const full = q.count >= gmax(q.g), canRaise = full && lv.raiseMax && gmax(q.g) < lv.raiseMax && unc.some((p) => !p.res), dis = full && !canRaise;
-      const bait = lv.bait && G.t >= lv.bait[0] && G.t < lv.bait[1] && G.tr[1].ok == null;
+      const full = q.count >= gmax(q.g), canRaise = false, dis = full;
+      const bait = lv.trials && G.ti === 1 && G.tt0 != null;
       button(bx, byy, bw, bh, { hot: q === best || canRaise || bait, dis, fn: () => (canRaise ? raiseMax(q.g) : scaleUp(q.g.id)) });
       const big = Math.min(22, bh * .26);
       txt(canRaise ? `max → ${lv.raiseMax}` : dis ? 'max atteint' : '+ Node', bx + 12, byy + bh * .24, big, dis ? '#8792b0' : canRaise ? COL.warn : '#fff');
@@ -1049,10 +1067,10 @@ function drawCtrl(lv, unc) {
       txt(G.reserve ? 'Réserve -10 : ON (R)' : 'Réserve -10 : OFF (R)', x0 + w0 / 2, y + 19, 15, '#fff', 'center');
       y += 46;
     }
-    if (lv.raiseMax && G.t >= lv.trials[3].t0) {
+    if (lv.raiseMax && G.ti >= 3) {
       const g = lv.groups[0], can = gmax(g) < lv.raiseMax, need = can && G.nodes.filter((n) => live(n) && n.g === g.id).length >= gmax(g) && unc.some((p) => !p.res);
-      button(x0, y, w0, 40, { hot: need, dis: !can, fn: () => raiseMax(g) });
-      txt(can ? `Relever le max : ${gmax(g)} → ${lv.raiseMax} (M)` : `max relevé à ${gmax(g)}`, x0 + w0 / 2, y + 20, 15, can ? COL.warn : '#8792b0', 'center');
+      button(x0, y, w0, 40, { hot: can && (need || G.ti === 3), dis: !can, fn: () => raiseMax(g) });
+      txt(can ? `Relever le max du groupe : ${gmax(g)} → ${lv.raiseMax} (M)` : `max relevé à ${gmax(g)}`, x0 + w0 / 2, y + 20, 15, can ? COL.warn : '#8792b0', 'center');
       y += 48;
     }
     if (y + 16 < R.y + R.h) txt(fit('Node vert = supprimable : touche-le', w0, 12, 500), x0, y + 8, 12, COL.mute, 'left', 500);
@@ -1140,7 +1158,7 @@ function openLevel(i) {
   $('menu').hidden = true; $('end').hidden = true;
   $('bTitle').textContent = `${i + 1}. ${lv.title}`;
   $('bBody').innerHTML = BRIEF[i].map((b) => `<li>${b}</li>`).join('');
-  $('bStars').innerHTML = `★ tenir ${lv.dur} s · ★★ SLO ≥ 80 % (sous 50 % : perdu) · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', plus aucun Node orange' : ''}`;
+  $('bStars').innerHTML = `★ ${lv.trials ? 'réussir les 4 épreuves' : `tenir ${lv.dur} s`} · ★★ SLO ≥ 80 % (sous 50 % : perdu) · ★★★ coût ≤ ${fmt(lv.goal)} € et aucun Node inutile${i === 5 ? ', plus aucun Node orange' : ''}`;
   $('brief').hidden = false;
   setTimeout(() => $('bGo').focus(), 50);
 }
@@ -1161,7 +1179,7 @@ function checkFail() {
   $('fail').hidden = false;
   setTimeout(() => $('fRetry').focus(), 50);
 }
-$('fGo').onclick = () => { $('fail').hidden = true; if (G) { G.paused = false; $('pause').textContent = '⏸'; } };
+$('fMenu').onclick = () => { $('fail').hidden = true; if (G) G.over = true; showMenu(); };
 $('fRetry').onclick = () => { $('fail').hidden = true; openLevel(LV); };
 function frame(ts) {
   const dt = Math.min(.1, (ts - last) / 1000 || 0); last = ts;
