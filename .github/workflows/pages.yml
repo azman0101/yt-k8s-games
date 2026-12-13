@@ -59,3 +59,19 @@ jobs:
           GAMES_DOMAIN: ${{ vars.GAMES_DOMAIN }}
           PAGES_HOST: ${{ vars.PAGES_HOST }}
           PAGES_TARGET: ${{ github.repository_owner }}.github.io
+
+  pages-domain:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAGES_HOST != ''
+    needs: dns
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Domaine Pages et HTTPS
+        run: node scripts/pages-domain.mjs
+        env:
+          PAGES_ADMIN_TOKEN: ${{ secrets.PAGES_ADMIN_TOKEN }}
+          PAGES_HOST: ${{ vars.PAGES_HOST }}
