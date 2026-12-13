@@ -26,7 +26,19 @@ un fichier HTML autonome par jeu, publiés sur GitHub Pages.
 GitHub Pages n'accepte qu'un domaine personnalisé par dépôt : les sous-domaines par jeu sont donc des
 redirections Cloudflare vers le domaine principal des jeux.
 
-Configuration (secret et variables du dépôt) : `CLOUDFLARE_API_TOKEN`, `GAMES_DOMAIN`, `PAGES_HOST`.
+- **pages-domain** (si `PAGES_HOST` et le secret `PAGES_ADMIN_TOKEN` existent) : `scripts/pages-domain.mjs`
+  règle le domaine personnalisé de Pages sur `PAGES_HOST`, relance la demande de certificat si besoin,
+  l'attend (20 min au plus) et force le HTTPS.
+
+Configuration (secrets et variables du dépôt) : `CLOUDFLARE_API_TOKEN`, `PAGES_ADMIN_TOKEN`, `GAMES_DOMAIN`, `PAGES_HOST`.
+
+### Changer de domaine
+
+1. `gh variable set GAMES_DOMAIN --body <nouveau-domaine>` et `gh variable set PAGES_HOST --body jeux.<nouveau-domaine>`.
+2. Si la zone est sur un autre compte Cloudflare, mettre à jour `CLOUDFLARE_API_TOKEN`.
+3. Relancer le workflow : `gh workflow run pages.yml`.
+
+Les enregistrements et redirections de l'ancien domaine ne sont pas supprimés.
 
 ## Crédits
 
