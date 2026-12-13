@@ -6,6 +6,7 @@ un fichier HTML autonome par jeu, publiés sur GitHub Pages.
 | Jeu | Épisode | Concept |
 | --- | --- | --- |
 | [Réconcilie !](games/reconcilie/) | ep01 | État désiré et boucle de réconciliation |
+| [Zéro Pending](games/zero-pending/) | ep17 | Node autoscaling : Cluster Autoscaler et Karpenter |
 
 ## Ajouter un jeu
 
