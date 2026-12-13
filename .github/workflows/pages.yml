@@ -1,0 +1,61 @@
+name: Publier les jeux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assembler le site
+        run: node scripts/build-site.mjs
+        env:
+          GAMES_DOMAIN: ${{ vars.GAMES_DOMAIN }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  dns:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GAMES_DOMAIN != ''
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sous-domaines Cloudflare (un par jeu)
+        run: node scripts/cloudflare-sync.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GAMES_DOMAIN: ${{ vars.GAMES_DOMAIN }}
+          PAGES_HOST: ${{ vars.PAGES_HOST }}
+          PAGES_TARGET: ${{ github.repository_owner }}.github.io
