@@ -1,6 +1,7 @@
 {
   "title": "Zéro Pending",
   "episode": "ep17",
+  "video": "node-autoscaling",
   "concept": "Node autoscaling : provisioning et consolidation",
   "description": "Tu es le Node autoscaler : ajoute des Nodes pour les Pods en Pending, retire ceux dont les Pods tiennent ailleurs, avec Cluster Autoscaler puis Karpenter, et déjoue les pièges classiques."
 }

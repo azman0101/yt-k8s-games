@@ -1,6 +1,7 @@
 {
   "title": "Réconcilie !",
   "episode": "ep01",
+  "video": "pourquoi-kubernetes",
   "concept": "État désiré et boucle de réconciliation",
   "description": "Tu es le control plane : garde autant de Pods Running que de replicas désirés pendant que des Pods plantent et que des Nodes tombent."
 }

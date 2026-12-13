@@ -5,17 +5,27 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Liens vers les vidéos : une vidéo programmée devient publique sans commit ici.
+  # Toutes les 3 h, le site est reconstruit ; il n'est redéployé que si games.json change.
+  schedule:
+    - cron: '41 */3 * * *'
+  # Déclenchement immédiat après un upload (workflow « Publier sur YouTube » de yt-k8s).
+  repository_dispatch:
+    types: [video-published]
 
 permissions:
   contents: read
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # Une PR annule son build précédent ; sur main, les runs (push, planifié) attendent leur tour.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,12 +35,29 @@ jobs:
         run: node scripts/build-site.mjs
         env:
           GAMES_DOMAIN: ${{ vars.GAMES_DOMAIN }}
+          # Lecture des vidéos publiques de la chaîne (liens jeu → vidéo). Absents : pas de lien.
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+      - name: Comparer avec le site en ligne
+        id: diff
+        env:
+          PAGES_HOST: ${{ vars.PAGES_HOST }}
+        run: |
+          if [ -n "$PAGES_HOST" ] && curl -fsSL "https://$PAGES_HOST/games.json" -o live.json && cmp -s live.json _site/games.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "games.json identique au site en ligne."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Push et lancement manuel : toujours. Planifié ou après un upload : seulement si un lien a changé.
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) || needs.build.outputs.changed == 'true')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -43,8 +70,22 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # Un jeu ajouté ou modifié : yt-k8s met à jour le lien du jeu dans les descriptions YouTube
+  # (workflow « Liens des jeux »). Facultatif : sans le secret, le passage quotidien de yt-k8s suffit.
+  notify-videos:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prévenir yt-k8s
+        env:
+          GH_TOKEN: ${{ secrets.YT_K8S_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "YT_K8S_DISPATCH_TOKEN absent : yt-k8s mettra les descriptions à jour à son prochain passage planifié."; exit 0; fi
+          gh api repos/${{ github.repository_owner }}/yt-k8s/dispatches -f event_type=game-published
+
   dns:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GAMES_DOMAIN != ''
+    if: contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && vars.GAMES_DOMAIN != ''
     needs: deploy
     runs-on: ubuntu-latest
     steps:
@@ -61,7 +102,7 @@ jobs:
           PAGES_TARGET: ${{ github.repository_owner }}.github.io
 
   pages-domain:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAGES_HOST != ''
+    if: contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && vars.PAGES_HOST != ''
     needs: dns
     runs-on: ubuntu-latest
     timeout-minutes: 25
