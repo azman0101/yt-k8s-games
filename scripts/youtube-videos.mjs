@@ -14,7 +14,7 @@
 const API = 'https://www.googleapis.com/youtube/v3';
 const RETRIABLE = new Set([429, 500, 502, 503, 504]);
 
-async function get(resource, params, key) {
+async function get(resource, params, key, { allow404 = false } = {}) {
   const url = `${API}/${resource}?${new URLSearchParams({ ...params, key })}`;
   for (let attempt = 0; ; attempt++) {
     let res;
@@ -30,6 +30,7 @@ async function get(resource, params, key) {
       continue;
     }
     const json = await res.json().catch(() => ({}));
+    if (res.status === 404 && allow404) return null;
     if (!res.ok) throw new Error(`YouTube ${resource} → HTTP ${res.status} ${json.error?.message ?? ''}`.trim());
     return json;
   }
@@ -45,7 +46,9 @@ export async function episodeVideos({ key = process.env.YT_API_KEY, channelId = 
   const ids = [];
   let pageToken;
   do {
-    const page = await get('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '50', ...(pageToken ? { pageToken } : {}) }, key);
+    // Chaîne sans vidéo publique : la playlist « uploads » répond 404 à une clé d'API.
+    const page = await get('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '50', ...(pageToken ? { pageToken } : {}) }, key, { allow404: !pageToken });
+    if (!page) break;
     ids.push(...page.items.map((i) => i.contentDetails.videoId));
     pageToken = page.nextPageToken;
   } while (pageToken);

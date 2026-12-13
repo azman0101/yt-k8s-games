@@ -22,8 +22,25 @@ function withVideoLink(html, g) {
 
 const slugs = readdirSync('games', { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 const domain = process.env.GAMES_DOMAIN;
-const videos = await episodeVideos();
+const videos = await episodeVideos().catch(async (e) => {
+  // API YouTube en échec : le site se publie quand même, avec les liens déjà en ligne.
+  console.log(`::warning::Vidéos YouTube illisibles (${e.message}) : liens repris du site en ligne.`);
+  return liveVideos();
+});
 if (!videos) console.warn('YT_API_KEY ou YT_CHANNEL_ID absent : pas de lien vers les vidéos YouTube.');
+
+/** Liens vidéo du games.json en ligne (PAGES_HOST), indexés par id d'épisode. */
+async function liveVideos() {
+  const map = new Map();
+  if (!process.env.PAGES_HOST) return map;
+  try {
+    const res = await fetch(`https://${process.env.PAGES_HOST}/games.json`);
+    for (const g of res.ok ? await res.json() : []) {
+      if (g.video && g.videoUrl) map.set(g.video, { url: g.videoUrl, title: g.videoTitle });
+    }
+  } catch {}
+  return map;
+}
 const games = [];
 for (const slug of slugs) {
   if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(`Nom de dossier invalide : ${slug} (minuscules, chiffres, tirets)`);

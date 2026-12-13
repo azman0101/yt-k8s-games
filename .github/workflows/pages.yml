@@ -38,6 +38,7 @@ jobs:
           # Lecture des vidéos publiques de la chaîne (liens jeu → vidéo). Absents : pas de lien.
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           YT_CHANNEL_ID: ${{ vars.YT_CHANNEL_ID }}
+          PAGES_HOST: ${{ vars.PAGES_HOST }}
       - name: Comparer avec le site en ligne
         id: diff
         env:
