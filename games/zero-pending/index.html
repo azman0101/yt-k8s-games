@@ -108,7 +108,7 @@ const DRAIN = 1.2;         // durée du drain
 const SLO_RATE = 0.7;
 const SLO_MIN = 50;      // sous ce SLO, le niveau est perdu      // SLO perdu par seconde et par Pod en Pending
 const IMPOSSIBLE_TTL = 14; // un Pod qu'aucun Node ne résout est corrigé par l'équipe après ce délai
-const price = (cpu) => (cpu + 2) * 0.01; // €/s : proportionnel au CPU + coût fixe par Node
+const price = (cpu, gpu) => (cpu + 2) * 0.01 * (gpu ? 3 : 1); // €/s : proportionnel au CPU + coût fixe par Node, ×3 avec un GPU
 const BLOCK = {
   pdb: { tag: 'PDB maxUnavailable: 0', why: 'PodDisruptionBudget maxUnavailable: 0 : aucune éviction autorisée' },
   bare: { tag: 'pas de controller', why: 'Pod sans controller : personne ne le recréerait ailleurs' },
@@ -199,13 +199,13 @@ const LEVELS = [
   },
   {
     title: 'Karpenter : NodePool', mode: 'k', dur: 60, budget: 0, goal: 0,
-    pool: { sizes: [2, 4, 8, 16, 32], zones: ['a', 'b'], limit: 56, after: 4 },
+    pool: { sizes: [2, 4, 8, 16, 32], gpu: 4, zones: ['a', 'b'], limit: 56, after: 4 },
     start: [{ cpu: 4, zone: 'a', pods: [P(2, 'web'), P(1, 'web')] }],
     waves: [
       { t: 2, pods: [P(2, 'web'), P(2, 'web'), P(4, 'api')], msg: '2 + 2 + 4 = 8 CPU en attente : Karpenter taille une machine pour eux.' },
       { t: 12, pods: rep(2, 1, 'worker') },
       { t: 18, pods: [P(2, 'pg', { pv: 'b' })], msg: 'PV en zone b : la NodePool autorise zone b, choisis la zone.' },
-      { t: 25, pods: [P(1, 'gpu-job', { sel: 'gpu' })], msg: 'nodeSelector gpu=true : aucune instance GPU dans la NodePool.' },
+      { t: 25, pods: [P(1, 'gpu-job', { sel: 'gpu', life: 12 })], msg: 'Un Job demande un GPU (nodeSelector gpu=true, toleration nvidia.com/gpu).' },
       { t: 30, pods: [P(4, 'api'), P(4, 'api'), P(4, 'api'), P(4, 'api'), P(2, 'web'), P(2, 'web')] },
       { t: 42, pods: [P(6, 'ml')] },
       { t: 52, pods: [P(8, 'ml'), P(8, 'ml')], msg: 'Gros pic : 16 CPU de plus. Surveille limits.cpu de la NodePool.' },
@@ -234,7 +234,7 @@ const LEVELS = [
   },
 ];
 // budgets (€) et objectifs de coût, calibrés en jouant
-const TUNE = [[22, 15.5], [27, 20], [20, 14], [22, 18], [30, 22], [42, 33]];
+const TUNE = [[22, 15.5], [27, 20], [20, 14], [22, 18], [34, 25], [42, 33]];
 LEVELS.forEach((l, i) => { l.budget = TUNE[i][0]; l.goal = TUNE[i][1]; });
 
 // ---------- son ----------
@@ -281,7 +281,7 @@ function newGame(i) {
 function addNode(tpl, instant) {
   const lv = L(), k = lv.mode === 'k';
   G.nid++;
-  const n = { id: G.nid, cpu: tpl.cpu, zone: tpl.zone, g: k ? null : tpl.id, st: instant ? 'ready' : 'boot', bt: 0,
+  const n = { id: G.nid, cpu: tpl.cpu, gpu: !!tpl.gpu, zone: tpl.zone, g: k ? null : tpl.id, st: instant ? 'ready' : 'boot', bt: 0,
     boot: lv.boot || 3.5, un: 0, dt: 0, flag: null, exp: null, replacedBy: null, replaces: null, last: -99, born: G.t,
     name: k ? `default-${rid()}` : `ng-${tpl.id.toLowerCase()}-${rid(4)}` };
   G.nodes.push(n);
@@ -299,7 +299,7 @@ const podsOn = (n) => G.pods.filter((p) => p.st === 'run' && p.node === n.id);
 const req = (n) => podsOn(n).reduce((a, p) => a + p.r, 0);
 const usage = (n) => podsOn(n).reduce((a, p) => a + p.u, 0);
 const free = (n) => n.cpu - req(n);
-const fits = (p, n) => (!p.sel || n.gpu) && (!p.pv || n.zone === p.pv);
+const fits = (p, n) => (p.sel ? !!n.gpu : !n.gpu) && (!p.pv || n.zone === p.pv);
 const ready = () => G.nodes.filter((n) => n.st === 'ready');
 const nodeById = (id) => G.nodes.find((n) => n.id === id);
 const pendings = () => G.pods.filter((p) => p.st === 'pending');
@@ -323,7 +323,7 @@ function impossible(p) {
   const lv = L();
   if (p.res) return false;
   if (lv.mode === 'ca') return !lv.groups.some((g) => fits(p, g) && p.r <= g.cpu);
-  if (p.sel) return true;
+  if (p.sel) return !lv.pool.gpu;
   if (p.pv && !G.zones.includes(p.pv)) return true;
   return p.r > Math.max(...lv.pool.sizes);
 }
@@ -414,16 +414,16 @@ function scaleUp(gid) {
   log('g', `Normal  TriggeredScaleUp  node group ${gid} : ${count} → ${count + 1}`);
   sfx.up();
 }
-function launch(size) {
+function launch(size, gpu) {
   if (!G || G.over || G.paused) return;
   const lv = L(), zone = G.zone;
   const used = G.nodes.filter(live).reduce((a, n) => a + n.cpu, 0);
   if (used + size > lv.pool.limit) { refuse(null, `limits.cpu atteint (${used} + ${size} > ${lv.pool.limit})`); log('e', `Warning  NodePool default : limits.cpu ${lv.pool.limit} atteint, NodeClaim refusée`); return; }
   const unc = uncovered();
-  const sim = simulate({ cpu: size, zone }, unc);
-  const n = addNode({ cpu: size, zone });
-  if (!sim.k) { G.stats.useless++; floatAt(n, 'Node inutile : aucun Pod en attente n\'y tient', '#ff9f1c'); }
-  log('g', `Normal  Launched  nodeclaim/${n.name}  ${size} CPU, zone ${zone}`);
+  const sim = simulate({ cpu: size, zone, gpu }, unc);
+  const n = addNode({ cpu: size, zone, gpu });
+  if (!sim.k) { G.stats.useless++; floatAt(n, gpu ? 'Node GPU inutile : aucun Pod n\'y demande de GPU' : unc.some((q) => q.sel) && !unc.some((q) => !q.sel) ? 'Node inutile : ce Pod demande un GPU' : 'Node inutile : aucun Pod en attente n\'y tient', '#ff9f1c'); }
+  log('g', `Normal  Launched  nodeclaim/${n.name}  ${size} CPU${gpu ? ' + GPU' : ''}, zone ${zone}`);
   sfx.up();
 }
 function blockers(n, kinds) { return podsOn(n).filter((p) => p.block && kinds.includes(p.block)); }
@@ -601,7 +601,7 @@ function step(dt) {
   else G.slo += 2.5 * dt;
   if (over) G.slo -= (lv.overRate || .8) * dt;
   G.slo = Math.max(0, Math.min(100, G.slo));
-  G.cost += G.nodes.filter(live).reduce((a, n) => a + price(n.cpu), 0) * dt;
+  G.cost += G.nodes.filter(live).reduce((a, n) => a + price(n.cpu, n.gpu), 0) * dt;
   G.stats.peak = Math.max(G.stats.peak, G.nodes.filter(live).length);
   if (G.nodes.some((n) => live(n) && n.flag)) G.stats.flagSec += dt;
   G.minSlo = Math.min(G.minSlo ?? 100, G.slo);
@@ -660,7 +660,7 @@ const BRIEF = [
   ['Deux node groups : <b>A (4 CPU)</b> et <b>B (16 CPU)</b>.', 'Chaque bouton simule les Pods en attente sur un Node modèle : combien tiennent, combien de CPU restent vides.', 'Le bouton vert, c\'est le choix de <code>least-waste</code> : le moins de CPU inutilisé.'],
   ['Quatre épreuves à la suite, une par piège : la suivante démarre dès que tu réussis la précédente.', '<b>1.</b> Pod rouge <code>{}</code> : touche-le pour lui donner des requests, sinon son Node sature et le SLO chute.', '<b>2.</b> Pods orange : aucun Node du groupe ne les résout. Un Node ajouté pour eux coûte et ne sert à rien.', '<b>3.</b> Un pic arrive après un compte à rebours, un Node met 6 s. Active la <b>réserve -10</b> : ses Pods passent en Pending, et c\'est toi, l\'autoscaler, qui leur ajoutes un Node avant le pic.', '<b>4.</b> Le groupe est à son max (5 Nodes) : touche le bouton jaune <b>Relever le max</b> (ou M), puis <b>+ Node</b>.', 'Une épreuve ratée fait recommencer le niveau.'],
   ['La charge baisse : touche un Node <b>vert</b> pour le supprimer.', 'Vert = requests sous 50 % pendant 10 min, et ses Pods tiennent ailleurs.', '🔒 PDB, Pod sans controller, <code>emptyDir</code>, <code>safe-to-evict: "false"</code> bloquent.', 'Le groupe garde son <code>min</code> (2).'],
-  ['Plus de node groups : une <b>NodePool</b>. Choisis la taille de chaque machine (NodeClaim).', 'Le bouton vert est la taille ajustée à la somme des requests en attente.', 'Un Pod lié à un volume en zone b veut un Node en <b>zone b</b> : change de zone.', '<code>limits.cpu</code> plafonne la NodePool.'],
+  ['Plus de node groups : une <b>NodePool</b>. Choisis la taille de chaque machine (NodeClaim).', 'Le bouton vert est la taille ajustée à la somme des requests en attente.', 'Un Pod lié à un volume en zone b veut un Node en <b>zone b</b> : change de zone.', 'La NodePool propose aussi une machine avec GPU, 3× plus chère.', '<code>limits.cpu</code> plafonne la NodePool.'],
   ['Touche un Node, puis <b>Supprimer</b> ou <b>→ N CPU</b> (remplacement moins cher).', '<code>consolidateAfter</code> : un Node qui vient de changer attend. <code>budgets: nodes: 1</code> : une interruption à la fois.', '🔒 <code>do-not-disrupt</code> et PDB bloquent.', 'Orange = <b>drifted</b> ou <b>expiré</b> : remplace-le.'],
 ];
 
@@ -671,7 +671,7 @@ function kConsolidable(n) {
   if (!podsOn(n).length) return 'vide : consolidable';
   if (fitsElsewhere(n)) return 'consolidable : supprimer';
   const r = req(n);
-  if (L().pool.sizes.some((s) => s >= r && price(s) < price(n.cpu))) return 'consolidable : remplacer';
+  if (!n.gpu && L().pool.sizes.some((s) => s >= r && price(s) < price(n.cpu))) return 'consolidable : remplacer';
   return '';
 }
 
@@ -724,7 +724,7 @@ function layout() {
 }
 function layoutNodes(nodes, R) {
   let best = null;
-  for (let c = Math.round(clamp(Math.min(R.w, R.h) / 5, 30, 64)); c >= 6; c -= 1) {
+  for (let c = Math.round(Math.min(clamp(Math.min(R.w, R.h) / 5, 30, 64), (R.w - 12) / 8)); c >= 6; c -= 1) {
     const pad = 6, head = clamp(c * .75, 20, 28), gap = 10;
     let x = 0, y = 0, rowH = 0; const pos = []; const rows = [[]];
     for (const n of nodes) {
@@ -979,7 +979,7 @@ function drawNode(n, lv, dt) {
   const label = `${r}/${n.cpu}`;
   X.font = "700 12px ui-monospace,Menlo,monospace"; const lw = X.measureText(label).width;
   txt(label, n.w - n.pad, n.pad + hs / 2, 12, over ? COL.bad : '#fff', 'right', 700, 'ui-monospace,Menlo,monospace');
-  const nm = n.st === 'boot' && lv.mode === 'k' ? 'NodeClaim' : n.flag === 'drifted' ? 'drifted' : n.flag === 'expired' ? 'expiré' : lv.mode === 'ca' ? `groupe ${n.g}` : `zone ${n.zone}`;
+  const nm = n.st === 'boot' && lv.mode === 'k' ? 'NodeClaim' : n.flag === 'drifted' ? 'drifted' : n.flag === 'expired' ? 'expiré' : lv.mode === 'ca' ? `groupe ${n.g}` : `zone ${n.zone}${n.gpu ? ' · GPU' : ''}`;
   txt(fit(nm, n.w - n.pad * 2 - hs - lw - 10, 12), n.pad + hs + 4, n.pad + hs / 2, 12, n.flag ? COL.orange : COL.mute);
   // cases CPU
   const c = n.c, gx = n.pad, gy = n.head + n.pad;
@@ -1083,7 +1083,7 @@ function drawCtrl(lv, unc) {
     const zs = G.zones;
     txt('zone', x0, y + 15, 13, COL.mute, 'left', 500);
     zs.forEach((z, i) => { const bx = x0 + 44 + i * 52; button(bx, y, 44, 30, { on: G.zone === z, fn: () => { G.zone = z; } }); txt(z, bx + 22, y + 15, 15, '#fff', 'center'); });
-    const zp = unc.filter((q) => !q.pv || q.pv === G.zone), sum = zp.reduce((a, q) => a + q.r, 0);
+    const zp = unc.filter((q) => !q.sel && (!q.pv || q.pv === G.zone)), sum = zp.reduce((a, q) => a + q.r, 0);
     const fitS = sum ? (p.sizes.find((v) => v >= sum) || p.sizes[p.sizes.length - 1]) : 0;
     const other = unc.filter((q) => q.pv && q.pv !== G.zone).length;
     txt(fit(sum ? `Σ ${sum} CPU en attente` : other ? `${other} Pod(s) veulent l'autre zone` : 'rien en attente', w0 - 44 - zs.length * 52 - 4, 12, 500), x0 + 44 + zs.length * 52 + 4, y + 15, 12, sum ? COL.warn : other ? COL.orange : COL.mute, 'left', 500);
@@ -1091,19 +1091,21 @@ function drawCtrl(lv, unc) {
     const sel = G.sel && nodeById(G.sel);
     if (!(sel && live(sel))) {
     // tailles
-    const cols = P ? 5 : 3, sw = (w0 - 6 * (cols - 1)) / cols, sh = P ? 46 : 50;
-    p.sizes.forEach((v, i) => {
+    const opts = p.sizes.map((v) => ({ v, gpu: false }));
+    if (p.gpu) opts.push({ v: p.gpu, gpu: true });
+    const cols = P ? opts.length : 3, sw = (w0 - 6 * (cols - 1)) / cols, sh = P ? 46 : 50;
+    opts.forEach((o, i) => {
       const bx = x0 + (i % cols) * (sw + 6), byy = y + Math.floor(i / cols) * (sh + 6);
-      const dis = used + v > p.limit;
-      button(bx, byy, sw, sh, { hot: v === fitS, dis, fn: () => launch(v) });
-      txt(`${v} CPU`, bx + sw / 2, byy + sh * .38, Math.min(17, sw * .22), dis ? '#8792b0' : '#fff', 'center');
-      txt(`${fmt(price(v), 2)} €/s`, bx + sw / 2, byy + sh * .74, 11, COL.mute, 'center', 500);
+      const dis = used + o.v > p.limit;
+      button(bx, byy, sw, sh, { hot: !o.gpu && o.v === fitS, dis, fn: () => launch(o.v, o.gpu) });
+      txt(fit(o.gpu ? `${o.v}+GPU` : `${o.v} CPU`, sw - 6, Math.min(17, sw * .22)), bx + sw / 2, byy + sh * .38, Math.min(17, sw * .22), dis ? '#8792b0' : '#fff', 'center');
+      txt(fit(`${fmt(price(o.v, o.gpu), 2)} €/s`, sw - 4, 11, 500), bx + sw / 2, byy + sh * .74, 11, COL.mute, 'center', 500);
     });
-    y += Math.ceil(p.sizes.length / cols) * (sh + 6) + 4;
+    y += Math.ceil(opts.length / cols) * (sh + 6) + 4;
     if (y + 16 < R.y + R.h) txt(fit('Touche un Node pour le consolider', w0, 12, 500), x0, y + 8, 12, COL.mute, 'left', 500);
     } else {
       const r = req(sel), zone = G.zones.includes(sel.zone) ? sel.zone : G.zones[0];
-      const opts = p.sizes.filter((v) => v >= r && (sel.flag ? true : price(v) < price(sel.cpu)));
+      const opts = sel.gpu ? [] : p.sizes.filter((v) => v >= r && (sel.flag ? true : price(v) < price(sel.cpu)));
       const acts = [{ t: 'Supprimer', fn: () => kDelete(sel) }, ...opts.map((v) => ({ t: `→ ${v}${zone !== sel.zone ? ' ' + zone : ''}`, fn: () => kReplace(sel, v, zone) })), { t: '✕', fn: () => { G.sel = null; } }];
       const aw = Math.max(64, (w0 - 6 * (acts.length - 1)) / acts.length);
       const perRow = Math.max(1, Math.floor((w0 + 6) / (aw + 6)));
@@ -1135,6 +1137,7 @@ addEventListener('keydown', (e) => {
     const i = +e.key - 1;
     if (lv.mode === 'ca' && lv.groups[i]) scaleUp(lv.groups[i].id);
     if (lv.mode === 'k' && lv.pool.sizes[i]) launch(lv.pool.sizes[i]);
+    else if (lv.mode === 'k' && lv.pool.gpu && i === lv.pool.sizes.length) launch(lv.pool.gpu, true);
   } else if ((e.key === 'z' || e.key === 'Z') && lv.mode === 'k') { const zs = G.zones; G.zone = zs[(zs.indexOf(G.zone) + 1) % zs.length]; }
   else if ((e.key === 'r' || e.key === 'R') && lv.reserve) toggleReserve();
   else if ((e.key === 'm' || e.key === 'M') && lv.raiseMax) raiseMax(lv.groups[0]);
