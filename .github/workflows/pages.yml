@@ -82,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ secrets.YT_K8S_DISPATCH_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "YT_K8S_DISPATCH_TOKEN absent : yt-k8s mettra les descriptions à jour à son prochain passage planifié."; exit 0; fi
-          gh api repos/${{ github.repository_owner }}/yt-k8s/dispatches -f event_type=game-published
+          gh api repos/${{ github.repository_owner }}/yt-k8s/dispatches -f event_type=game-published || echo "::warning::yt-k8s non prévenu ; il mettra les descriptions à jour à son prochain passage planifié."
 
   dns:
     if: contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && vars.GAMES_DOMAIN != ''
